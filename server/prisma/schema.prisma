@@ -1571,6 +1571,10 @@ model workspaces {
   workspace_banners                            workspace_banners[]
   workspace_subscription_events                workspace_subscription_events[]
   visitor_id                                   String?
+  /// Academy this workspace signed up through. Set once at creation, never changed (DB trigger).
+  organization_id                              String?
+  attributed_at                                DateTime?                       @db.Timestamptz(6)
+  organizations                                organizations?                  @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   visitors                                     visitors?                       @relation(fields: [visitor_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
   admin_follow_ups                             admin_follow_ups[]
   users_workspaces_owner_idTousers             users                           @relation("workspaces_owner_idTousers", fields: [owner_id], references: [id], onUpdate: NoAction, map: "fk_workspaces_owner")
@@ -1578,6 +1582,7 @@ model workspaces {
   @@index([owner_id], map: "idx_workspaces_owner")
   @@index([slug], map: "idx_workspaces_slug")
   @@index([visitor_id], map: "workspaces_visitor_id_idx")
+  @@index([organization_id], map: "idx_workspaces_organization")
 }
 
 model visitors {
@@ -1825,4 +1830,21 @@ model upgrade_events {
   @@index([source, event_type])
   @@index([created_at])
   @@index([payment_id])
+}
+
+/// An academy: groups the workspaces that signed up through its branded subdomain. Slugs share one
+/// namespace with workspace slugs (see src/lib/slugRegistry.ts).
+model organizations {
+  id            String       @id
+  slug          String       @unique
+  name          String
+  name_ar       String?
+  logo_key      String?
+  logo_dark_key String?
+  accent_color  String?      @db.Char(7)
+  version       Int          @default(1)
+  archived_at   DateTime?    @db.Timestamptz(6)
+  created_at    DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime     @default(now()) @db.Timestamptz(6)
+  workspaces    workspaces[]
 }
