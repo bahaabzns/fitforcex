@@ -9,22 +9,32 @@ import { clearAcademyCache } from '../academies/academies.service';
 
 const HEX_ERROR = 'accent_color must be a #RRGGBB hex value';
 
+// Plans and commission settings, editable at any time. commission_months null = lifetime.
+const settingsFields = {
+    plans_mode:         z.enum(['public', 'custom']).optional(),
+    commission_percent: z.number().min(0, 'commission_percent must be between 0 and 100').max(100, 'commission_percent must be between 0 and 100')
+        .refine(value => Math.round(value * 100) / 100 === value, 'commission_percent allows at most 2 decimals').optional(),
+    commission_months:  z.number().int('commission_months must be a whole number').positive('commission_months must be at least 1 (leave empty for lifetime)').nullable().optional(),
+};
+
 const createSchema = z.object({
     slug:         z.string().trim().min(1),
     name:         z.string().trim().min(1).max(100),
     name_ar:      z.string().trim().max(100).nullish(),
     accent_color: z.string().nullish(),
+    ...settingsFields,
 });
 
 const updateSchema = z.object({
     name:         z.string().trim().min(1).max(100).optional(),
     name_ar:      z.string().trim().max(100).nullish(),
     accent_color: z.string().nullish(),
+    ...settingsFields,
 });
 
 type AcademyRow = NonNullable<Awaited<ReturnType<typeof prisma.organizations.findFirst>>>;
 
-function toAdminView(row: AcademyRow, workspaceCount: number) {
+function toAdminView(row: AcademyRow, workspaceCount: number, variationIds?: string[]) {
     return {
         id: row.id, slug: row.slug, name: row.name, name_ar: row.name_ar,
         logoUrl:      toPublicUrl(row.logo_key),
@@ -34,6 +44,10 @@ function toAdminView(row: AcademyRow, workspaceCount: number) {
         archived_at:  row.archived_at,
         created_at:   row.created_at,
         workspaceCount,
+        plansMode:         row.plans_mode,
+        commissionPercent: Number(row.commission_percent),
+        commissionMonths:  row.commission_months,
+        ...(variationIds ? { variationIds } : {}),
     };
 }
 
@@ -58,7 +72,8 @@ export async function listAcademies(_req: Request, res: Response) {
 export async function getAcademy(req: Request, res: Response) {
     const row = await prisma.organizations.findUnique({ where: { id: req.params.id as string } });
     if (!row) return res.status(404).json({ message: 'Academy not found' });
-    res.json(toAdminView(row, await countWorkspaces(row.id)));
+    const assigned = await prisma.organization_plan_variations.findMany({ where: { organization_id: row.id }, select: { variation_id: true } });
+    res.json(toAdminView(row, await countWorkspaces(row.id), assigned.map(a => a.variation_id)));
 }
 
 export async function createAcademy(req: Request, res: Response) {
@@ -80,6 +95,9 @@ export async function createAcademy(req: Request, res: Response) {
                 id: createId(), slug, name: parsed.data.name,
                 name_ar:      parsed.data.name_ar || null,
                 accent_color: parsed.data.accent_color || null,
+                ...(parsed.data.plans_mode !== undefined ? { plans_mode: parsed.data.plans_mode } : {}),
+                ...(parsed.data.commission_percent !== undefined ? { commission_percent: parsed.data.commission_percent } : {}),
+                ...(parsed.data.commission_months !== undefined ? { commission_months: parsed.data.commission_months } : {}),
             },
         });
         return { row };
@@ -101,13 +119,16 @@ export async function updateAcademy(req: Request, res: Response) {
     if (!isAcceptableAccent(parsed.data.accent_color)) return res.status(400).json({ message: HEX_ERROR });
 
     // The slug is deliberately not editable: it is the academy's public address.
-    const { name, name_ar, accent_color } = parsed.data;
+    const { name, name_ar, accent_color, plans_mode, commission_percent, commission_months } = parsed.data;
     const result = await prisma.organizations.updateMany({
         where: { id: req.params.id as string },
         data: {
             ...(name !== undefined ? { name } : {}),
             ...(name_ar !== undefined ? { name_ar: name_ar || null } : {}),
             ...(accent_color !== undefined ? { accent_color: accent_color || null } : {}),
+            ...(plans_mode !== undefined ? { plans_mode } : {}),
+            ...(commission_percent !== undefined ? { commission_percent } : {}),
+            ...(commission_months !== undefined ? { commission_months } : {}),
             version: { increment: 1 }, updated_at: new Date(),
         },
     });

@@ -11,6 +11,7 @@ import * as upgradeFunnelController from './upgradeFunnel.controller';
 import * as demoClientReportController from './demoClientReport.controller';
 import * as followUpsController from './followUps.controller';
 import * as academiesController from './adminAcademies.controller';
+import * as academyFinanceController from './adminAcademyFinance.controller';
 import multer from 'multer';
 import { makeMemoryUploader } from '../../lib/storage';
 import { BRANDING_LIMITS } from '../branding/branding.service';
@@ -296,6 +297,36 @@ router.post('/academies/:id/logo',    adminAuthMiddleware, (req, res, next) => {
 router.delete('/academies/:id/logo',  adminAuthMiddleware, academiesController.removeAcademyLogo);
 router.post('/academies/:id/archive', adminAuthMiddleware, (req, res) => academiesController.setAcademyArchived(req, res, true));
 router.post('/academies/:id/restore', adminAuthMiddleware, (req, res) => academiesController.setAcademyArchived(req, res, false));
+
+// Plan assignment and commission (see lib/commission.ts, lib/planCatalog.ts).
+/**
+ * @openapi
+ * /admin/academies/{id}/variations:
+ *   put:
+ *     summary: Replace the plan variations an academy in custom plans mode offers
+ *     tags: [Admin]
+ * /admin/academies/{id}/statements:
+ *   get:
+ *     summary: Month-by-month commission overview for an academy
+ *     tags: [Admin]
+ * /admin/academies/{id}/statements/{month}:
+ *   get:
+ *     summary: One month's commission statement (month looks like 2026-11)
+ *     tags: [Admin]
+ * /admin/academies/{id}/payouts:
+ *   post:
+ *     summary: Record a manual transfer to the academy against a statement month
+ *     tags: [Admin]
+ * /admin/academies/{id}/payouts/{payoutId}:
+ *   delete:
+ *     summary: Undo a payout recorded by mistake
+ *     tags: [Admin]
+ */
+router.put('/academies/:id/variations',             adminAuthMiddleware, academyFinanceController.setAcademyVariations);
+router.get('/academies/:id/statements',             adminAuthMiddleware, academyFinanceController.getStatementMonths);
+router.get('/academies/:id/statements/:month',      adminAuthMiddleware, academyFinanceController.getMonthStatement);
+router.post('/academies/:id/payouts',               adminAuthMiddleware, academyFinanceController.createPayout);
+router.delete('/academies/:id/payouts/:payoutId',   adminAuthMiddleware, academyFinanceController.deletePayout);
 
 /**
  * @openapi
