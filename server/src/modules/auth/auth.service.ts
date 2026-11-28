@@ -153,7 +153,10 @@ export async function fetchPendingInvitationsCount(userId: string): Promise<numb
 }
 
 export function issueToken(payload: Record<string, unknown>): string {
-    return jwt.sign(payload, env.JWT_SECRET, { expiresIn: '7d' });
+    // `jwtid` makes every token unique. Without it two tokens with the same payload signed in the same
+    // second (register → login, or login → switch-workspace to the same workspace) are byte-identical,
+    // so they share a user_sessions.token_hash and the second createSession hits the unique constraint.
+    return jwt.sign(payload, env.JWT_SECRET, { expiresIn: '7d', jwtid: createId() });
 }
 
 export function generateVerificationCode(): string {

@@ -818,7 +818,7 @@ Format:
 **Effort:** L (server-side pagination, filtering and sorting per page, with UI changes; the status filter needs the status computed in SQL or kept per client)
 **Priority:** H for workspaces above a few thousand clients, M otherwise
 
-## 2026-11-28 — Register then login in the same second returns 500
+## 2026-11-28 — Register then login in the same second returns 500 ✅ RESOLVED 2026-11-28
 
 **Type:** Bug (rare)
 **What:** `register` and `login` both sign a JWT with the same payload; within the same second the token (and so `user_sessions.token_hash`, which is unique) is identical, and the second `createSession` fails with a unique-constraint error that surfaces as a 500. Found while writing the academy tests; not caused by them.
@@ -833,6 +833,7 @@ Format:
 **Why it matters:** A new routing-critical subdomain (like `my` or `admin`) has to be added in both places.
 **Effort:** S (expose the list from the API at build/start, or a shared constants file)
 **Priority:** L
+**Resolution:** `issueToken` now signs every token with a random `jwtid`, so tokens are unique even for an identical payload in the same second. It also hit the academy flow ("log in to join" → `switch-workspace` to the workspace the login already selected); covered by a unit test and two integration tests.
 
 ## 2026-11-28 — Local test database has out-of-order migration history
 

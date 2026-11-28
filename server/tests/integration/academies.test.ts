@@ -234,6 +234,38 @@ describe('Academies', () => {
             expect(res.body.slug).toMatch(/^coach-\d+$/);
         });
 
+        test('an academy student can log in to join and switch to their academy workspace without a session collision', async () => {
+            // They registered through the academy (so that workspace is their default), come back via
+            // "log in to join": login → join (returns the same workspace) → switch-workspace to it, all
+            // within the same second. Both tokens carry the same payload, which used to collide on
+            // user_sessions.token_hash and answer 500 (and revoke the session they were using).
+            await createAcademy({ slug: 'epf' });
+            const { res, email } = await registerCoach({ academySlug: 'epf' });
+            expect(res.status).toBe(201);
+            await new Promise(resolve => setTimeout(resolve, 1100)); // keep register's own token out of the picture
+
+            const login = await request.post('/api/auth/login').send({ email, password: 'password123' });
+            expect(login.status).toBe(200);
+            const cookie = (login.headers['set-cookie'] as unknown as string[]).map(c => c.split(';')[0]).join('; ');
+
+            const join = await request.post('/api/academies/epf/join').set('Cookie', cookie).send({});
+            expect(join.status).toBe(200);
+            const switched = await request.post('/api/auth/switch-workspace').set('Cookie', cookie).send({ workspaceId: join.body.id });
+            expect(switched.status).toBe(200);
+
+            const newCookie = (switched.headers['set-cookie'] as unknown as string[]).map(c => c.split(';')[0]).join('; ');
+            expect((await request.get('/api/auth/me').set('Cookie', newCookie)).status).toBe(200);
+        });
+
+        test('logging in right after registering through an academy works (same-second tokens)', async () => {
+            await createAcademy({ slug: 'epf' });
+            const { res, email } = await registerCoach({ academySlug: 'epf' });
+            expect(res.status).toBe(201);
+
+            const login = await request.post('/api/auth/login').send({ email, password: 'password123' });
+            expect(login.status).toBe(200);
+        });
+
         test('attribution is permanent: the database refuses to change or clear it', async () => {
             const first  = await createAcademy({ slug: 'first-one' });
             const second = await createAcademy({ slug: 'second-one' });

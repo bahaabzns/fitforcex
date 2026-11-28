@@ -1,4 +1,4 @@
-import { normalizeSlug, cookieOptions } from '../../src/modules/auth/auth.service';
+import { normalizeSlug, cookieOptions, issueToken, hashToken } from '../../src/modules/auth/auth.service';
 import { env } from '../../src/config/env';
 
 describe('normalizeSlug', () => {
@@ -45,5 +45,23 @@ describe('cookieOptions', () => {
     test('expires in 7 days', () => {
         const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
         expect(cookieOptions().maxAge).toBe(sevenDaysMs);
+    });
+});
+
+describe('issueToken', () => {
+    const payload = { userId: 'u1', workspaceId: 'w1', role: 'owner', permissions: null };
+
+    test('returns a different token on every call, even for an identical payload in the same second', () => {
+        // user_sessions.token_hash is unique: two sign-ins of the same user into the same workspace
+        // within one second must not produce the same token (and so the same hash).
+        const tokens = Array.from({ length: 20 }, () => issueToken(payload));
+        expect(new Set(tokens).size).toBe(20);
+        expect(new Set(tokens.map(hashToken)).size).toBe(20);
+    });
+
+    test('still carries the payload it was given', () => {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const decoded = require('jsonwebtoken').decode(issueToken(payload));
+        expect(decoded).toMatchObject(payload);
     });
 });
