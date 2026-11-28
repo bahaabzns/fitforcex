@@ -346,3 +346,18 @@ Significant choices: the question, what we picked, what we rejected, and why.
   pages. Those pages load every row and filter in the browser; this is the real limit at 10,000 clients (see
   DEBT.md, 2026-11-18). Local timings are noisy (single samples swung 2x between runs on a shared dev machine),
   so only the large effects above should be trusted.
+
+---
+
+## 2026-11-28 — Academies (Phase 1): branding and permanent attribution
+- **The question:** An academy that trains new coaches wants a white-label sign-up page for its students. How do we group workspaces under an academy without a billing engine, and how does the page get branded?
+- **What we picked:**
+  - `organizations` (an academy) is a new table; `workspaces.organization_id` / `attributed_at` are nullable and set once, when the workspace is created. A database trigger refuses any later change, so attribution is permanent (corrections are a manual SQL fix).
+  - Students are normal workspaces that pay FitForce through the existing flow. Nothing about plans, limits or billing changed in Phase 1.
+  - One slug namespace (`server/src/lib/slugRegistry.ts`) for workspace slugs, academy slugs and reserved names, enforced under an advisory lock in every create/rename path. `register` used to skip the reserved list and `PUT /auth/workspace-slug` used to skip it too; both now go through the registry.
+  - The academy page lives at `<academy>.<root>`. `proxy.js` asks the API whether a subdomain is an academy (cached 60 s, fails open to the old workspace-portal behaviour) and rewrites only the pre-login pages to `/academy/<slug>/…`. Behind `ACADEMIES_ENABLED` (server and client, default off): while off, nothing new runs.
+  - The coach shell is branded from the workspace's attribution (`/auth/me` → `currentWorkspace.academy`), not from the host, because coaches work on `my.<root>` after login. Theme = logo + `--accent` (via the existing `brandTheme`) + a "Powered by FitForce" credit.
+  - An existing coach who joins gets a **new** workspace through `POST /academies/:slug/join` (idempotent: a coach who already has an academy workspace gets that one back). Nothing is merged, because `users.email` is globally unique.
+  - Students' own clients keep seeing the student's own branding (`custom_branding` capability); mobile is untouched.
+- **What we rejected:** branding by host only (breaks on `my.<root>`); a separate academy login host cookie (the existing `COOKIE_DOMAIN` already covers every `*.<root>`); an attribution-change endpoint (permanence is the point); letting the client send an academy id (it sends a slug that the server resolves, and anything unknown or archived is ignored so a stale link never blocks sign-up).
+- **Follow-ups (Phase 2, not built):** per-academy plan sets (`plan_variations.is_public`, `createInvoice` must reject variations the workspace may not buy), commission entries recorded in `applyPayment`, monthly statements and manual payouts in Admin.

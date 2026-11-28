@@ -817,3 +817,51 @@ Format:
 **Why it matters:** Big workspaces stay the slowest and the likeliest to trigger memory restarts; cost grows with client count. Browsers also hold all rows in memory.
 **Effort:** L (server-side pagination, filtering and sorting per page, with UI changes; the status filter needs the status computed in SQL or kept per client)
 **Priority:** H for workspaces above a few thousand clients, M otherwise
+
+## 2026-11-28 — Register then login in the same second returns 500
+
+**Type:** Bug (rare)
+**What:** `register` and `login` both sign a JWT with the same payload; within the same second the token (and so `user_sessions.token_hash`, which is unique) is identical, and the second `createSession` fails with a unique-constraint error that surfaces as a 500. Found while writing the academy tests; not caused by them.
+**Why it matters:** Practically only automated flows hit it (a human takes longer than a second), but any retry-happy client could.
+**Effort:** S (add a random `jti` to the token payload, or upsert the session)
+**Priority:** L
+
+## 2026-11-28 — Two lists of reserved subdomains
+
+**Type:** Duplication
+**What:** The server's `RESERVED_SLUGS` (`lib/slugRegistry.ts`) and the client's `RESERVED` set in `proxy.js` are separate lists and already differed before academies (the proxy only needs the routing-critical subset). Academy slugs are never in the proxy list on purpose; they are found by asking the API.
+**Why it matters:** A new routing-critical subdomain (like `my` or `admin`) has to be added in both places.
+**Effort:** S (expose the list from the API at build/start, or a shared constants file)
+**Priority:** L
+
+## 2026-11-28 — Local test database has out-of-order migration history
+
+**Type:** Environment
+**What:** `fitforce_x_test` records some migrations in a different order than their numbers, so `node-pg-migrate up` refuses with "Not run migration 066 … preceding already run migration 069". Migrations 106-115 were applied with `--no-check-order`.
+**Why it matters:** Anyone setting up the same way hits it; production deploys (`deploy.sh`) are unaffected because they start from `schema.sql` and replay in order.
+**Effort:** S (rebuild the test DB from `schema.sql` + `migrate up`)
+**Priority:** L
+
+## 2026-11-28 — schema.sql cannot be replayed with the migrations (fresh-database path)
+
+**Type:** Risk
+**What:** `schema.sql` is a dump that already contains columns added by later migrations (for example `plans.trial_days`), but the `pgmigrations` rows in it stop at migration 020. On a brand-new database, `deploy.sh`'s "restore schema.sql, then `npm run migrate`" path therefore fails at the first migration that adds an existing column (`ALTER TABLE "plans" ADD … trial_days` → "already exists"). Found while trying to build a scratch database for the academies walkthrough.
+**Why it matters:** The documented bootstrap for an empty database does not work, so a rebuild-from-scratch (new server, disaster recovery) would stall. Existing databases are unaffected.
+**Effort:** M (regenerate `schema.sql` from a fully migrated database, including its full `pgmigrations` rows; or squash the early migrations)
+**Priority:** M
+
+## 2026-11-28 — The API runs migrations on every start, and a history-order error stops it
+
+**Type:** Knowledge
+**What:** `server/src/server.ts` runs `npm run migrate` at boot (any `NODE_ENV` except `test`) and exits if it fails, and `deploy.sh` runs it before restarting. A `pgmigrations` table with rows that have no file in the repo (089 and 090 come from an unmerged branch, see the 2026-09-22 entry) or rows recorded out of order makes `node-pg-migrate` refuse with "Not run migration X is preceding already run migration Y", so neither the deploy nor the API can start.
+**Why it matters:** Any database that picked up migrations from another branch blocks the next deploy until its history is checked. Check a target database before deploying (read-only comparison of `pgmigrations` against the files in `server/migrations/`).
+**Effort:** S (a pre-deploy check script)
+**Priority:** M
+
+## 2026-11-28 — Uploaded images are not served in local-disk mode
+
+**Type:** Dev environment
+**What:** Without S3 configured, `putBuffer` saves uploads under `server/uploads/` and `toPublicUrl` returns a relative `/uploads/<key>`, but the API has no static route for it and the web app resolves it against its own host, so branding logos (workspace and academy) show as broken images locally. The academies and branding tests also leave their uploaded files behind in `server/uploads/branding/`.
+**Why it matters:** Local testing of anything with a logo needs S3 credentials or a workaround; test runs slowly accumulate files.
+**Effort:** S (serve `uploads/` in non-production, and delete test uploads in `afterAll`)
+**Priority:** L
