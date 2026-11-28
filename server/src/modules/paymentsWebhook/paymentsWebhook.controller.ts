@@ -5,6 +5,7 @@ import * as paymob from '../../lib/paymob';
 import * as fawaterak from '../../lib/fawaterak';
 import { applyPayment } from '../billing/index';
 import { recordEvent, ownerRecipients } from '../../lib/events';
+import { voidCommissionForPayment } from '../../lib/commission';
 
 // Paymob's server-to-server "Transaction Processed Callback". Unlike the old Fawaterak
 // handler — which only logged a warning on a bad signature and processed the payment
@@ -87,6 +88,7 @@ export async function handleWebhook(req: Request, res: Response) {
             }
         } else if (isRefunded) {
             await prisma.workspace_payments.update({ where: { id: payment.id }, data: { gateway_status: 'refunded' } });
+            await voidCommissionForPayment(payment.id); // a refunded payment is not owed to an academy
             console.log('[Webhook] Payment', payment.id, '→ refunded');
         } else if (isVoided) {
             await prisma.workspace_payments.update({ where: { id: payment.id }, data: { gateway_status: 'failed' } });

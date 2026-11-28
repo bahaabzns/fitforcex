@@ -10,6 +10,7 @@ import pool from '../../db';
 import { formatPlanVariationLabel } from '../../lib/planVariationLabel';
 import { checkVariationSwitchAllowed } from '../../lib/planVariationSwitch';
 import { canPurchaseVariation, getWorkspaceCatalogScope, listPlanCatalog } from '../../lib/planCatalog';
+import { recordCommissionForPayment } from '../../lib/commission';
 import { getEffectiveLimits, getWorkspaceUsageCounts } from '../../lib/seatLimits';
 import { getWorkspaceAccessStatus } from '../../middleware/subscriptionAccessGate';
 import { z } from 'zod';
@@ -717,6 +718,9 @@ export async function applyPayment(paymentId: string, workspaceId: string, start
             `UPDATE workspace_payments SET gateway_status = 'paid', paid_at = NOW() WHERE id = $1`,
             [paymentId]
         );
+        // Academy commission is recorded in this same transaction, for every kind of payment
+        // (plan, add-on, admin-entered): paid and its commission exist together or not at all.
+        await recordCommissionForPayment(dbClient, paymentId);
 
         if (payment.addon_id) {
             await applyAddonPurchase(dbClient, payment, workspaceId, addonQuantity, actorType, actorLabel);

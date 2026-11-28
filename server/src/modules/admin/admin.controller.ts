@@ -11,6 +11,7 @@ import { normalizeEmail } from '../../utils/email';
 import { formatPlanVariationLabel } from '../../lib/planVariationLabel';
 import { checkVariationSwitchAllowed } from '../../lib/planVariationSwitch';
 import { READONLY_GRACE_DAYS } from '../../middleware/subscriptionAccessGate';
+import { voidCommissionForPayment, syncCommissionForPayment } from '../../lib/commission';
 
 type Row = Record<string, unknown>;
 
@@ -1131,6 +1132,8 @@ export async function updatePaymentStatus(req: Request, res: Response, next: Nex
                 where: { id: payment.id },
                 data:  { gateway_status: status!, paid_at: null },
             });
+            // No longer collected → no longer owed to an academy. (Re-marking it paid revives the entry.)
+            await voidCommissionForPayment(payment.id);
         }
 
         res.json({ message: `Payment status updated to ${status}` });
@@ -1194,6 +1197,8 @@ export async function updatePayment(req: Request, res: Response, next: NextFunct
         }
 
         const updated = await prisma.workspace_payments.update({ where: { id: payment.id }, data });
+        // A corrected amount/currency on a collected payment flows into its academy commission entry.
+        if (updated.gateway_status === 'paid' && (amount != null || currency)) await syncCommissionForPayment(updated.id);
 
         let resynced = false;
         if (resyncSubscription && !updated.addon_id && updated.gateway_status === 'paid') {
