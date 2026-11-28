@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { WHATSAPP_URL, whatsappLink } from "@/lib/landingConfig";
+import { useLandingContent } from "@/app/contexts/landing";
+import LpBrandLogo from "./LpBrandLogo";
 
 function WhatsAppIcon(props) {
     return (
@@ -18,6 +18,7 @@ function WhatsAppIcon(props) {
 export function LpFinalCta({ dashboardUrl }) {
     const t = useTranslations("lp.cta");
     const tNav = useTranslations("lp.nav");
+    const { contact } = useLandingContent();
 
     return (
         <section className="lp-section" style={{ paddingTop: 0 }}>
@@ -29,10 +30,12 @@ export function LpFinalCta({ dashboardUrl }) {
                         <Link href={dashboardUrl || "/register"} className="lp-btn lp-btn--primary lp-btn--lg">
                             {dashboardUrl ? tNav("dashboard") : t("start")}
                         </Link>
-                        <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="lp-btn lp-btn--wa lp-btn--lg">
-                            <WhatsAppIcon width={20} height={20} />
-                            {t("whatsapp")}
-                        </a>
+                        {contact.enabled && (
+                            <a href={contact.url} target="_blank" rel="noopener noreferrer" className="lp-btn lp-btn--wa lp-btn--lg">
+                                <WhatsAppIcon width={20} height={20} />
+                                {t("whatsapp")}
+                            </a>
+                        )}
                     </div>
                 </div>
             </div>
@@ -42,24 +45,28 @@ export function LpFinalCta({ dashboardUrl }) {
 
 export function LpFooter() {
     const t = useTranslations("lp.footer");
+    const { brand, legalBase } = useLandingContent();
+    // FitForce's own legal pages. On a partner's page `legalBase` is the root domain, because those paths
+    // do not exist on the partner's host.
     const links = [
-        { href: "/about", label: t("about") },
-        { href: "/contact", label: t("contact") },
-        { href: "/privacy", label: t("privacy") },
-        { href: "/refund-policy", label: t("refund") },
-        { href: "/delivery-policy", label: t("delivery") },
+        { href: `${legalBase}/about`, label: t("about") },
+        { href: `${legalBase}/contact`, label: t("contact") },
+        { href: `${legalBase}/privacy`, label: t("privacy") },
+        { href: `${legalBase}/refund-policy`, label: t("refund") },
+        { href: `${legalBase}/delivery-policy`, label: t("delivery") },
     ];
 
     return (
         <footer className="lp-footer">
             <div className="lp-container">
                 <div className="lp-footer__row">
-                    <Image src="/blue_white.png" alt="FitForce" width={120} height={32} style={{ height: 28, width: "auto" }} />
+                    <LpBrandLogo logo={brand.logo} name={brand.name} height={28} />
                     <nav className="lp-footer__links" aria-label="Footer">
                         {links.map(({ href, label }) => <Link key={href} href={href}>{label}</Link>)}
                     </nav>
                     <p>{t("rights", { year: new Date().getFullYear() })}</p>
                 </div>
+                {brand.poweredBy && <p className="lp-footer__credit">{t("poweredBy")}</p>}
             </div>
         </footer>
     );
@@ -68,6 +75,7 @@ export function LpFooter() {
 // Chat-style popover: the visitor picks a ready-made question and lands in WhatsApp with it prefilled.
 function WhatsAppChat({ open, onClose }) {
     const t = useTranslations("lp.wa");
+    const { contact } = useLandingContent();
     const locale = useLocale();
     const closeRef = useRef(null);
     const questions = t.raw("questions");
@@ -100,7 +108,7 @@ function WhatsAppChat({ open, onClose }) {
                 <ul>
                     {questions.map((question) => (
                         <li key={question}>
-                            <a href={whatsappLink(question)} target="_blank" rel="noopener noreferrer">
+                            <a href={contact.hrefForText(question)} target="_blank" rel="noopener noreferrer">
                                 {question}
                                 <Chevron size={18} aria-hidden="true" />
                             </a>
@@ -108,7 +116,7 @@ function WhatsAppChat({ open, onClose }) {
                     ))}
                 </ul>
             </div>
-            <a href={whatsappLink(t("startText"))} target="_blank" rel="noopener noreferrer" className="lp-btn lp-btn--wa lp-btn--full lp-wachat__start">
+            <a href={contact.hrefForText(t("startText"))} target="_blank" rel="noopener noreferrer" className="lp-btn lp-btn--wa lp-btn--full lp-wachat__start">
                 <WhatsAppIcon width={20} height={20} />
                 {t("start")}
             </a>
@@ -120,6 +128,7 @@ function WhatsAppChat({ open, onClose }) {
 export function LpFloating({ dashboardUrl }) {
     const t = useTranslations("lp.bar");
     const tNav = useTranslations("lp.nav");
+    const { contact } = useLandingContent();
     // Starts visible so the bar still works if the hero button is missing (e.g. logged-in view).
     const [showBar, setShowBar] = useState(true);
     const [chatOpen, setChatOpen] = useState(false);
@@ -134,6 +143,37 @@ export function LpFloating({ dashboardUrl }) {
         observer.observe(heroButton);
         return () => observer.disconnect();
     }, []);
+
+    // Without a contact channel there is nothing to open: only the primary action remains in the bar.
+    if (!contact.enabled) {
+        return (
+            <div className={`lp-bar ${showBar ? "is-visible" : ""}`}>
+                <Link href={dashboardUrl || "/register"} className="lp-btn lp-btn--primary">
+                    {dashboardUrl ? tNav("dashboard") : t("start")}
+                </Link>
+            </div>
+        );
+    }
+
+    // A channel without the quick-questions chat (a plain link or e-mail) opens directly instead of a popover.
+    if (!contact.chat) {
+        return (
+            <>
+                <a href={contact.url} target="_blank" rel="noopener noreferrer" className="lp-wa-float" aria-label={t("whatsapp")}>
+                    <WhatsAppIcon width={26} height={26} />
+                </a>
+                <div className={`lp-bar ${showBar ? "is-visible" : ""}`}>
+                    <Link href={dashboardUrl || "/register"} className="lp-btn lp-btn--primary">
+                        {dashboardUrl ? tNav("dashboard") : t("start")}
+                    </Link>
+                    <a href={contact.url} target="_blank" rel="noopener noreferrer" className="lp-btn lp-btn--wa">
+                        <WhatsAppIcon width={20} height={20} />
+                        {t("whatsapp")}
+                    </a>
+                </div>
+            </>
+        );
+    }
 
     return (
         <>

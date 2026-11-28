@@ -3770,7 +3770,8 @@
       "privacy": "Privacy policy",
       "refund": "Refund & cancellation",
       "delivery": "Delivery policy",
-      "rights": "© {year} FitForce. All rights reserved."
+      "rights": "© {year} FitForce. All rights reserved.",
+      "poweredBy": "Powered by FitForce"
     },
     "bar": {
       "start": "Start free",

@@ -16,6 +16,26 @@ import LpCoaches from "./LpCoaches";
 import LpPricing from "./LpPricing";
 import LpFaq from "./LpFaq";
 import { LpFinalCta, LpFooter, LpFloating } from "./LpCta";
+import { LandingContentProvider, useLandingContent } from "@/app/contexts/landing";
+import { LANDING_SECTIONS_META } from "@/lib/landingSections";
+
+// Section id (lib/landingSections.js) -> component. To add a section: register it there and add it here.
+// Every section receives { dashboardUrl }; those that do not need it ignore it.
+export const SECTION_COMPONENTS = {
+    nav: LpNav,
+    hero: LpHero,
+    stats: LpStats,
+    problem: LpProblem,
+    day: LpDay,
+    app: LpAppDemo,
+    bring: LpBring,
+    coaches: LpCoaches,
+    pricing: LpPricing,
+    faq: LpFaq,
+    finalCta: LpFinalCta,
+    footer: LpFooter,
+    floating: LpFloating,
+};
 
 // Standard Meta events only, decided from the clicked element so sections stay free of tracking code.
 function pixelEventFor(element) {
@@ -34,8 +54,19 @@ function pixelEventFor(element) {
 // Any product screenshot opens full screen on click; small phone copies swap to the full-size file.
 const ZOOMABLE_IMAGE = ".lp-zoom img, .lp-frame img, .lp-bring__shot img";
 
-export default function LandingPage() {
+// `content` = overrides for everything that is not translated copy (see app/contexts/landing.js). Left out,
+// the page is the main FitForce landing page exactly as it has always been.
+export default function LandingPage({ content }) {
+    return (
+        <LandingContentProvider value={content}>
+            <LandingPageBody />
+        </LandingContentProvider>
+    );
+}
+
+function LandingPageBody() {
     const tUi = useTranslations("lp.ui");
+    const { sections, dashboardHref } = useLandingContent();
     const [user, setUser] = useState(null);
     const [zoomed, setZoomed] = useState(null);
 
@@ -47,7 +78,7 @@ export default function LandingPage() {
             .catch(() => setUser(null));
     }, []);
 
-    const dashboardUrl = user?.currentWorkspace?.slug ? `/${user.currentWorkspace.slug}/dashboard` : null;
+    const dashboardUrl = user?.currentWorkspace?.slug ? dashboardHref(user.currentWorkspace.slug) : null;
 
     return (
         <main className="lp" onClick={(event) => {
@@ -56,19 +87,10 @@ export default function LandingPage() {
             const image = event.target.closest?.(ZOOMABLE_IMAGE);
             if (image) setZoomed({ src: image.currentSrc.replace("-m.webp", ".webp"), alt: image.alt });
         }}>
-            <LpNav dashboardUrl={dashboardUrl} />
-            <LpHero dashboardUrl={dashboardUrl} />
-            <LpStats />
-            <LpProblem />
-            <LpDay />
-            <LpAppDemo />
-            <LpBring />
-            <LpCoaches />
-            <LpPricing />
-            <LpFaq />
-            <LpFinalCta dashboardUrl={dashboardUrl} />
-            <LpFooter />
-            <LpFloating dashboardUrl={dashboardUrl} />
+            {LANDING_SECTIONS_META.filter(({ id }) => sections[id]).map(({ id }) => {
+                const Section = SECTION_COMPONENTS[id];
+                return <Section key={id} dashboardUrl={dashboardUrl} />;
+            })}
             <LpLightbox image={zoomed} closeLabel={tUi("close")} onClose={() => setZoomed(null)} />
         </main>
     );

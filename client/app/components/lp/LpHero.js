@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { Play } from "lucide-react";
 import { assetUrl } from "@/lib/landingConfig";
+import { useLandingContent } from "@/app/contexts/landing";
 import LpShot from "./LpShot";
 import { LpPhoneFrame } from "./LpFrames";
 import LpShotImage from "./LpShotImage";
@@ -14,6 +15,7 @@ export default function LpHero({ dashboardUrl }) {
     const t = useTranslations("lp.hero");
     const tNav = useTranslations("lp.nav");
     const locale = useLocale();
+    const { heroImage, demoVideoId } = useLandingContent();
     const [demoOpen, setDemoOpen] = useState(false);
     const stageRef = useRef(null);
 
@@ -53,30 +55,42 @@ export default function LpHero({ dashboardUrl }) {
                             <Link href={dashboardUrl || "/register"} id="lp-hero-cta" className="lp-btn lp-btn--primary lp-btn--lg">
                                 {dashboardUrl ? tNav("dashboard") : t("cta")}
                             </Link>
-                            <button type="button" className="lp-btn lp-btn--glass lp-btn--lg" onClick={() => setDemoOpen(true)}>
-                                <Play size={18} fill="currentColor" strokeWidth={0} aria-hidden="true" />
-                                {t("secondary")}
-                            </button>
+                            {demoVideoId && (
+                                <button type="button" className="lp-btn lp-btn--glass lp-btn--lg" onClick={() => setDemoOpen(true)}>
+                                    <Play size={18} fill="currentColor" strokeWidth={0} aria-hidden="true" />
+                                    {t("secondary")}
+                                </button>
+                            )}
                         </div>
                         {!dashboardUrl && <p className="lp-hero__note">{t("note")}</p>}
                     </div>
 
-                    <div className="lp-hero__shot lp-hero__shot--epic lp-rise" ref={stageRef}>
-                        <div className="lp-epic">
-                            <span className="lp-epic__beam" aria-hidden="true" />
-                            <div className="lp-epic__tilt">
-                                <LpShot src={assetUrl(`/lp/${locale}-dashboard.webp`)} alt={t("imageAlt")} sizes="(min-width: 1200px) 1240px, 100vw" priority />
-                            </div>
-                            <div className="lp-epic__phone" aria-hidden="true">
-                                <LpPhoneFrame>
-                                    <LpShotImage shotId="phoneNutrition" alt="" />
-                                </LpPhoneFrame>
+                    {heroImage ? (
+                        // A partner's own hero image replaces the product screenshots and the phone mockup.
+                        <div className="lp-hero__shot lp-rise">
+                            <div className="lp-glass lp-hero__custom">
+                                {/* eslint-disable-next-line @next/next/no-img-element -- partner-uploaded, already re-encoded server-side */}
+                                <img src={heroImage.src} alt={heroImage.alt ?? ""} width={heroImage.width} height={heroImage.height} fetchPriority="high" decoding="async" />
                             </div>
                         </div>
-                    </div>
+                    ) : (
+                        <div className="lp-hero__shot lp-hero__shot--epic lp-rise" ref={stageRef}>
+                            <div className="lp-epic">
+                                <span className="lp-epic__beam" aria-hidden="true" />
+                                <div className="lp-epic__tilt">
+                                    <LpShot src={assetUrl(`/lp/${locale}-dashboard.webp`)} alt={t("imageAlt")} sizes="(min-width: 1200px) 1240px, 100vw" priority />
+                                </div>
+                                <div className="lp-epic__phone" aria-hidden="true">
+                                    <LpPhoneFrame>
+                                        <LpShotImage shotId="phoneNutrition" alt="" />
+                                    </LpPhoneFrame>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
-            <LpDemoModal open={demoOpen} onClose={() => setDemoOpen(false)} />
+            {demoVideoId && <LpDemoModal open={demoOpen} onClose={() => setDemoOpen(false)} videoId={demoVideoId} />}
         </section>
     );
 }

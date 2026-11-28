@@ -5,9 +5,8 @@ import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { Check, Minus, Users } from "lucide-react";
 import { pickLocalized } from "@/lib/utils";
-import { LANDING_SECTIONS, WHATSAPP_URL } from "@/lib/landingConfig";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+import { LANDING_SECTIONS } from "@/lib/landingConfig";
+import { useLandingContent } from "@/app/contexts/landing";
 
 function useFormatters() {
     const locale = useLocale();
@@ -15,26 +14,30 @@ function useFormatters() {
     return { locale, format: (value) => Number(value).toLocaleString("en-US") };
 }
 
-// Plans and billing periods come from the API so the page can never disagree with checkout.
-function usePricingData() {
-    const [plans, setPlans] = useState([]);
-    const [discounts, setDiscounts] = useState([]);
-    const [status, setStatus] = useState("loading");
+// Plans and billing periods come from the API so the page can never disagree with checkout. Where they
+// come from is the page's choice (`pricing` in the landing content): FitForce's own page reads the public
+// plans; an academy's page reads only that academy's plan set and never falls back to the public one.
+// `initial` = data the server already fetched: shown at once, with no loading skeleton.
+function usePricingData({ plansUrl, discountsUrl, initial }) {
+    const [plans, setPlans] = useState(initial?.plans ?? []);
+    const [discounts, setDiscounts] = useState(initial?.discounts ?? []);
+    const [status, setStatus] = useState(initial ? "ready" : "loading");
     const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
-        const read = (path) => fetch(`${API_URL}${path}`).then((response) => {
-            if (!response.ok) throw new Error(`Pricing request failed: ${path}`);
+        if (initial && attempt === 0) return;
+        const read = (url) => fetch(url).then((response) => {
+            if (!response.ok) throw new Error(`Pricing request failed: ${url}`);
             return response.json();
         });
-        Promise.all([read("/api/plans"), read("/api/plans/billing-discounts")])
+        Promise.all([read(plansUrl), read(discountsUrl)])
             .then(([plansData, discountsData]) => {
                 setPlans(plansData);
                 setDiscounts(discountsData);
                 setStatus("ready");
             })
             .catch(() => setStatus("error"));
-    }, [attempt]);
+    }, [attempt, plansUrl, discountsUrl, initial]);
 
     const retry = () => { setStatus("loading"); setAttempt((n) => n + 1); };
     return { plans, discounts, status, retry };
@@ -185,7 +188,8 @@ function ComparisonTable({ plans, selections, t, locale, format }) {
 export default function LpPricing() {
     const t = useTranslations("lp.pricing");
     const { locale, format } = useFormatters();
-    const { plans, discounts, status, retry } = usePricingData();
+    const { pricing, contact } = useLandingContent();
+    const { plans, discounts, status, retry } = usePricingData(pricing);
     const [periodKey, setPeriodKey] = useState(null);
     const [picked, setPicked] = useState({});
 
@@ -220,7 +224,7 @@ export default function LpPricing() {
                         <p>{t("loadError")}</p>
                         <div className="lp-cta__actions">
                             <button type="button" className="lp-btn lp-btn--primary" onClick={retry}>{t("retry")}</button>
-                            <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="lp-btn lp-btn--wa">{t("talk")}</a>
+                            {contact.enabled && <a href={contact.url} target="_blank" rel="noopener noreferrer" className="lp-btn lp-btn--wa">{t("talk")}</a>}
                         </div>
                     </div>
                 )}
@@ -261,9 +265,11 @@ export default function LpPricing() {
                             <p className="lp-shared">{t("shared")}</p>
                         </section>
 
-                        <p className="lp-note">
-                            <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">{t("enterprise")}</a>
-                        </p>
+                        {contact.enabled && (
+                            <p className="lp-note">
+                                <a href={contact.url} target="_blank" rel="noopener noreferrer">{t("enterprise")}</a>
+                            </p>
+                        )}
                     </>
                 )}
             </div>

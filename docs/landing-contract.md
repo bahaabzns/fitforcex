@@ -1,0 +1,65 @@
+# Landing contract
+
+The main FitForce landing page and every partner (academy) landing page are **one set of components**. A
+partner's page is the same page rendered with different content. Follow these four rules when you redesign or
+extend the landing page and every partner page follows the change automatically.
+
+## 1. Read all text from `lp.*`
+
+Every visible string comes from `useTranslations("lp.<section>")` (or `t.raw()` for lists). Never hard-code
+copy in a component. A partner's saved text is merged over `messages/{en,ar}.json` under `lp`, so a string
+that lives there becomes editable per partner, per language, with no extra work, and the Admin editor lists it
+automatically.
+
+- Keep the same keys in `en.json` and `ar.json` (`lib/landingMessages.test.js` checks it).
+- Plain text only: no HTML, no markup in a message. Placeholders (`{year}`, `{count}`) are allowed; keep them
+  in the default string and partners cannot remove them.
+- Lists of a fixed length that match fixed artwork (4 day steps, 4 before/after rows) stay that length.
+
+## 2. Register every section
+
+The page is `LANDING_SECTIONS_META` in `lib/landingSections.js`, rendered in that order.
+
+- Add a section = one entry in `LANDING_SECTIONS_META` (`id`, `label`, `required`, `academyDefault`) + one
+  line in `SECTION_COMPONENTS` in `components/lp/LandingPage.js`. Admin gets its on/off toggle automatically.
+- Never rename or reuse an `id`: partners' saved settings refer to it.
+- `academyDefault: false` for anything that is FitForce proof rather than product (live platform numbers, FitForce
+  coaches, the FitForce demo).
+- `required: true` only for the frame of the page (navigation, hero, footer).
+
+## 3. Use the tokens, never a literal colour
+
+The accent is `--lp-blue` (solid), `--lp-blue-rgb` (channels, for translucency) and `--lp-blue-soft` (end of the
+headline gradient).
+
+```css
+background: rgb(var(--lp-blue-rgb) / 0.26);   /* not rgba(47, 169, 255, 0.26) */
+border-color: var(--lp-blue);                  /* not #2fa9ff */
+```
+
+After editing `landing.css`, run `node scripts/tokenize-landing-accent.mjs` (idempotent; it converts any
+hard-coded accent back to tokens). `--check` fails if one is left, and `lib/landingTokens.test.js` runs the same
+check. The page is dark; a partner may only choose the accent and a dark background.
+
+## 4. Take everything that is not copy from the landing content
+
+Things a partner changes that are not text (logo, hero image, contact link, demo video, plans source,
+legal-link base, dashboard URL) come from `useLandingContent()` (`app/contexts/landing.js`), never from a
+constant imported into the section. The defaults are FitForce's values, so the main page needs no props.
+
+- A new hard-wired FitForce value (a number, a URL, an image path that is the same for everyone) belongs in that
+  default content, not inside the component.
+- Pricing reads only `pricing.plansUrl`. A partner page must never fall back to the public plans.
+- A contact button must be hidden when `contact.enabled` is false; there is no fallback to FitForce's number.
+
+## Proving the main page did not change
+
+```
+npm run dev                                     # in client/, any port
+node scripts/landing-snapshot.mjs capture before 3000
+# ...make the change...
+node scripts/landing-snapshot.mjs capture after 3000
+node scripts/landing-snapshot.mjs compare before after   # IDENTICAL for en and ar, or the change is visible
+```
+
+For an intentional redesign the comparison will differ; for a refactor or a partner-page change it must not.

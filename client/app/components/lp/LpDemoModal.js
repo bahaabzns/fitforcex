@@ -7,7 +7,7 @@ import { DEMO_VIDEO_ID } from "@/lib/landingConfig";
 
 // The demo video opens in a modal, so the page itself stays short. The player is only mounted
 // while the modal is open: nothing from YouTube loads until someone asks for it.
-export default function LpDemoModal({ open, onClose }) {
+export default function LpDemoModal({ open, onClose, videoId = DEMO_VIDEO_ID }) {
     const t = useTranslations("lp.demo");
     const dialogRef = useRef(null);
 
@@ -32,7 +32,7 @@ export default function LpDemoModal({ open, onClose }) {
             {open && (
                 <div className="lp-modal__video">
                     <iframe
-                        src={`https://www.youtube-nocookie.com/embed/${DEMO_VIDEO_ID}?rel=0&autoplay=1`}
+                        src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&autoplay=1`}
                         title={t("videoTitle")}
                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                         allowFullScreen

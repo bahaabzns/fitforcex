@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { LANDING_SECTIONS, setLocaleCookie } from "@/lib/landingConfig";
+import { useLandingContent } from "@/app/contexts/landing";
+import LpBrandLogo from "./LpBrandLogo";
 
 const LOCALES = [
     { code: "en", label: "EN" },
@@ -36,6 +37,7 @@ function LanguageSwitch() {
 
 export default function LpNav({ dashboardUrl }) {
     const t = useTranslations("lp.nav");
+    const { brand } = useLandingContent();
     const [open, setOpen] = useState(false);
     const firstLinkRef = useRef(null);
 
@@ -63,8 +65,8 @@ export default function LpNav({ dashboardUrl }) {
     return (
         <>
             <nav className="lp-nav lp-glass" aria-label="Main">
-                <Link href="/" aria-label="FitForce" className="flex items-center">
-                    <Image src="/blue_white.png" alt="FitForce" width={120} height={32} priority style={{ height: 30, width: "auto" }} />
+                <Link href={brand.homeHref} aria-label={brand.name} className="flex items-center">
+                    <LpBrandLogo logo={brand.logo} name={brand.name} height={30} priority />
                 </Link>
 
                 <div className="lp-nav__links">
