@@ -1078,9 +1078,13 @@ model plan_variations {
   is_active               Boolean                   @default(true)
   sort_order              Int                       @default(0)
   created_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  /// false = hidden from the main site's pricing; only academies it is assigned to (and workspaces
+  /// already on it) can buy it. See lib/planCatalog.ts.
+  is_public               Boolean                   @default(true)
   plans                   plans                     @relation(fields: [plan_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   workspace_payments      workspace_payments[]
   workspace_subscriptions workspace_subscriptions[]
+  organizations           organization_plan_variations[]
 
   @@unique([plan_id, sort_order])
   @@index([plan_id])
@@ -1846,5 +1850,62 @@ model organizations {
   archived_at   DateTime?    @db.Timestamptz(6)
   created_at    DateTime     @default(now()) @db.Timestamptz(6)
   updated_at    DateTime     @default(now()) @db.Timestamptz(6)
+  /// 'public' = the academy page shows the same plans as the main site; 'custom' = only the
+  /// variations assigned in organization_plan_variations.
+  plans_mode         String   @default("public")
+  /// Percent of each collected payment owed to the academy (0 = none).
+  commission_percent Decimal  @default(0) @db.Decimal(5, 2)
+  /// Commission applies to payments made within this many months of the workspace's attribution
+  /// date. NULL = lifetime.
+  commission_months  Int?
   workspaces    workspaces[]
+  plan_variations         organization_plan_variations[]
+  commission_entries      organization_commission_entries[]
+  payouts                 organization_payouts[]
+}
+
+/// Which plan variations an academy in 'custom' plans mode offers.
+model organization_plan_variations {
+  organization_id String
+  variation_id    String
+  created_at      DateTime           @default(now()) @db.Timestamptz(6)
+  organizations   organizations      @relation(fields: [organization_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  plan_variations plan_variations    @relation(fields: [variation_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([organization_id, variation_id])
+  @@index([variation_id], map: "idx_org_plan_variations_variation")
+}
+
+/// One row per collected payment from an academy-attributed workspace; rate is snapshotted.
+model organization_commission_entries {
+  id                String         @id
+  organization_id   String
+  workspace_id      String?
+  payment_id        String?        @unique
+  base_amount       Decimal        @db.Decimal(10, 2)
+  currency          String
+  rate_percent      Decimal        @db.Decimal(5, 2)
+  commission_amount Decimal        @db.Decimal(10, 2)
+  paid_at           DateTime       @db.Timestamptz(6)
+  voided_at         DateTime?      @db.Timestamptz(6)
+  created_at        DateTime       @default(now()) @db.Timestamptz(6)
+  organizations     organizations  @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([organization_id, paid_at], map: "idx_org_commission_org_paid")
+}
+
+/// Manual transfers made to an academy; a statement is a month's entries minus its payouts.
+model organization_payouts {
+  id              String         @id
+  organization_id String
+  period_month    DateTime       @db.Date
+  currency        String
+  amount          Decimal        @db.Decimal(10, 2)
+  transferred_at  DateTime       @db.Timestamptz(6)
+  reference       String?
+  notes           String?
+  created_at      DateTime       @default(now()) @db.Timestamptz(6)
+  organizations   organizations  @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([organization_id, period_month], map: "idx_org_payouts_org_period")
 }
