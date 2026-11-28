@@ -825,6 +825,7 @@ Format:
 **Why it matters:** Practically only automated flows hit it (a human takes longer than a second), but any retry-happy client could.
 **Effort:** S (add a random `jti` to the token payload, or upsert the session)
 **Priority:** L
+**Resolution:** `issueToken` now signs every token with a random `jwtid`, so tokens are unique even for an identical payload in the same second. It also hit the academy flow ("log in to join" → `switch-workspace` to the workspace the login already selected); covered by a unit test and two integration tests.
 
 ## 2026-11-28 — Two lists of reserved subdomains
 
@@ -833,7 +834,6 @@ Format:
 **Why it matters:** A new routing-critical subdomain (like `my` or `admin`) has to be added in both places.
 **Effort:** S (expose the list from the API at build/start, or a shared constants file)
 **Priority:** L
-**Resolution:** `issueToken` now signs every token with a random `jwtid`, so tokens are unique even for an identical payload in the same second. It also hit the academy flow ("log in to join" → `switch-workspace` to the workspace the login already selected); covered by a unit test and two integration tests.
 
 ## 2026-11-28 — Local test database has out-of-order migration history
 
