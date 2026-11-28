@@ -1197,6 +1197,17 @@
     "cancel": "إلغاء",
     "save": "حفظ"
   },
+  "academy": {
+    "poweredBy": "بدعم من FitForce",
+    "landingTitle": "أهلاً بك",
+    "welcome": "أهلاً بك في {name}",
+    "tagline": "أنشئ مساحة عملك التدريبية، أو سجّل الدخول للمتابعة.",
+    "createAccount": "إنشاء حساب",
+    "login": "تسجيل الدخول",
+    "existingAccountHint": "هذا البريد الإلكتروني لديه حساب في FitForce بالفعل. سجّل الدخول لإضافة مساحة عملك في {name}.",
+    "existingAccountLogin": "سجّل الدخول للمتابعة",
+    "joinFailed": "تعذّر إضافة مساحة عملك في {name} — حاول مرة أخرى."
+  },
   "auth": {
     "login": "تسجيل الدخول",
     "logout": "تسجيل الخروج",

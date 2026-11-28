@@ -2,6 +2,16 @@ import { NextResponse } from 'next/server';
 
 const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'fitforce.app';
 
+// Academies (white-label sign-up pages at <academy>.ROOT_DOMAIN). Off unless ACADEMIES_ENABLED=true;
+// while off, this file makes no extra request and behaves exactly as it did before academies existed.
+const ACADEMIES_ENABLED = process.env.ACADEMIES_ENABLED === 'true';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
+const ACADEMY_LOOKUP_TTL_MS = 60_000;
+const ACADEMY_LOOKUP_TIMEOUT_MS = 1500;
+const ACADEMY_LOOKUP_MAX_ENTRIES = 2000;
+// First path segments an academy host serves (the pre-login pages). Anything else goes to the marketing site.
+const ACADEMY_PATHS = new Set(['', 'login', 'register', 'forgot-password', 'reset-password', 'check-mail']);
+
 // Subdomains that are NOT coach slugs — route normally
 const RESERVED = new Set(['my', 'admin', 'www', 'api', 'mail', 'smtp']);
 
@@ -10,7 +20,57 @@ const RESERVED = new Set(['my', 'admin', 'www', 'api', 'mail', 'smtp']);
 // plain dev, 'lvh.me' for subdomain smoke-testing (see client/.env.local).
 const LOCAL_DEV_ROOT_DOMAINS = new Set(['localhost', 'lvh.me']);
 
-export function proxy(request) {
+// Best-effort per-process cache of "is this subdomain an academy?" answers (negative answers too:
+// every workspace portal host goes through this lookup). Proxy may not keep module state between
+// requests; if it doesn't, each request simply asks the API, which caches on its side as well.
+const academyLookupCache = new Map();
+
+/**
+ * Asks the API whether `slug` is an active academy. Fails open: any error answers `false`, so the
+ * request falls through to today's workspace-portal behaviour and an API blip can never take a
+ * trainee portal down. Errors are not cached.
+ */
+async function isAcademySubdomain(slug) {
+    const cached = academyLookupCache.get(slug);
+    if (cached && cached.expiresAt > Date.now()) return cached.isAcademy;
+
+    try {
+        const res = await fetch(`${API_URL}/api/academies/${encodeURIComponent(slug)}`, {
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(ACADEMY_LOOKUP_TIMEOUT_MS),
+        });
+        if (res.status !== 200 && res.status !== 404) return false;
+        if (academyLookupCache.size >= ACADEMY_LOOKUP_MAX_ENTRIES) academyLookupCache.clear();
+        academyLookupCache.set(slug, { isAcademy: res.status === 200, expiresAt: Date.now() + ACADEMY_LOOKUP_TTL_MS });
+        return res.status === 200;
+    } catch {
+        return false;
+    }
+}
+
+function routeAcademyRequest(request, slug, pathname) {
+    // Dev-server internals (HMR etc.) must reach Next untouched.
+    if (pathname.startsWith('/_next')) return NextResponse.next();
+
+    const firstSegment = pathname.split('/')[1] || '';
+    if (!ACADEMY_PATHS.has(firstSegment)) {
+        // An academy host only serves its sign-up/login pages; send everything else to the marketing site.
+        const url = request.nextUrl.clone();
+        url.hostname = ROOT_DOMAIN;
+        url.port = LOCAL_DEV_ROOT_DOMAINS.has(ROOT_DOMAIN) ? url.port : '';
+        url.pathname = '/';
+        url.search = '';
+        return NextResponse.redirect(url);
+    }
+
+    // Force http: so the internal proxy hits http://localhost:3000 (not https).
+    const url = request.nextUrl.clone();
+    url.protocol = 'http:';
+    url.pathname = `/academy/${slug}${pathname === '/' ? '' : pathname}`;
+    return NextResponse.rewrite(url);
+}
+
+export async function proxy(request) {
     const host = request.headers.get('host') || '';
     const hostname = host.split(':')[0]; // strip port if present
 
@@ -77,6 +137,12 @@ export function proxy(request) {
     // Other reserved subdomains (my, api …) — pass through normally
     if (RESERVED.has(subdomain)) {
         return NextResponse.next();
+    }
+
+    // Academy subdomain (e.g. epf.fitforce.app) → branded sign-up/login pages. Slugs of academies
+    // and workspaces share one namespace (server/src/lib/slugRegistry.ts), so a host is never both.
+    if (ACADEMIES_ENABLED && await isAcademySubdomain(subdomain)) {
+        return routeAcademyRequest(request, subdomain, pathname);
     }
 
     // Coach slug subdomain (e.g. pola.fitforce.app) → client portal

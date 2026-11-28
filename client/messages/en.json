@@ -1206,6 +1206,17 @@
     "cancel": "Cancel",
     "save": "Save"
   },
+  "academy": {
+    "poweredBy": "Powered by FitForce",
+    "landingTitle": "Welcome",
+    "welcome": "Welcome to {name}",
+    "tagline": "Create your coaching workspace, or log in to continue.",
+    "createAccount": "Create account",
+    "login": "Log in",
+    "existingAccountHint": "This email already has a FitForce account. Log in to add your {name} workspace.",
+    "existingAccountLogin": "Log in to continue",
+    "joinFailed": "Couldn't add your {name} workspace — please try again."
+  },
   "auth": {
     "login": "Login",
     "logout": "Logout",

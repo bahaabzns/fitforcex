@@ -727,18 +727,31 @@ export default function AdminWorkspacesPage() {
     const limit = 20;
     const totalPages = Math.ceil(total / limit);
 
+    // Academy filter, seeded from ?academyId= (the Academies page links here). null = URL not read yet,
+    // so the first fetch already carries the filter instead of loading everything and then narrowing.
+    const [academyFilter, setAcademyFilter] = useState(null);
+    // Reading window.location is syncing with an external system, which is what effects are for.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    useEffect(() => { setAcademyFilter(new URLSearchParams(window.location.search).get('academyId') ?? ''); }, []);
+
     const fetchWorkspaces = useCallback(() => {
+        if (academyFilter === null) return;
         setLoading(true);
-        api.get('/api/admin/workspaces', { params: { search: debouncedSearch, plan: planFilter, status: statusFilter, archived: showArchived, minClients: debouncedMinClients, maxClients: debouncedMaxClients, page, limit } })
+        api.get('/api/admin/workspaces', { params: { search: debouncedSearch, plan: planFilter, status: statusFilter, archived: showArchived, minClients: debouncedMinClients, maxClients: debouncedMaxClients, academyId: academyFilter || undefined, page, limit } })
             .then(res => { setWorkspaces(res.data.workspaces); setTotal(res.data.total); })
             .catch(() => setError('Failed to load workspaces'))
             .finally(() => setLoading(false));
-    }, [debouncedSearch, planFilter, statusFilter, showArchived, debouncedMinClients, debouncedMaxClients, page]);
+    }, [debouncedSearch, planFilter, statusFilter, showArchived, debouncedMinClients, debouncedMaxClients, academyFilter, page]);
+
+    function clearAcademyFilter() {
+        setAcademyFilter('');
+        window.history.replaceState(null, '', window.location.pathname);
+    }
 
     useEffect(() => { fetchWorkspaces(); }, [fetchWorkspaces]);
     useEffect(() => { api.get('/api/admin/plans').then(res => setPlans(res.data)); }, []);
     useEffect(() => { api.get('/api/admin/addons').then(res => setAddons(res.data.filter(a => a.is_active))); }, []);
-    useEffect(() => { setPage(1); }, [debouncedSearch, planFilter, statusFilter, showArchived, debouncedMinClients, debouncedMaxClients]);
+    useEffect(() => { setPage(1); }, [debouncedSearch, planFilter, statusFilter, showArchived, debouncedMinClients, debouncedMaxClients, academyFilter]);
 
     return (
         <div className="p-8 flex flex-col gap-6">
@@ -792,6 +805,12 @@ export default function AdminWorkspacesPage() {
                         className="w-20 px-3 py-2 text-sm text-foreground bg-card border border-border rounded-lg outline-none placeholder:text-muted-foreground hover:border-primary/40 transition-colors"
                     />
                 </div>
+                {academyFilter && (
+                    <Chip size="sm" className="bg-primary/10 text-primary">
+                        Academy: {workspaces[0]?.academy_name ?? 'filtered'}
+                        <button type="button" onClick={clearAcademyFilter} className="ml-2 font-semibold" aria-label="Clear academy filter">×</button>
+                    </Chip>
+                )}
                 <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer select-none">
                     <input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} className="rounded" />
                     Show archived
@@ -833,6 +852,9 @@ export default function AdminWorkspacesPage() {
                                 <span className="text-sm font-medium text-foreground truncate">{w.name}</span>
                                 {w.archived_at && (
                                     <Chip size="sm" className="bg-orange-500/15 text-orange-700 shrink-0">archived</Chip>
+                                )}
+                                {w.academy_name && (
+                                    <Chip size="sm" className="bg-secondary text-muted-foreground shrink-0">{w.academy_name}</Chip>
                                 )}
                             </div>
                             <div className="min-w-0">

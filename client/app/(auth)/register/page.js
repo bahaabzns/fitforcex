@@ -20,6 +20,7 @@ import { useFilter } from "@heroui/react/rac";
 import { Skeleton } from "@heroui/react/skeleton";
 import { ChevronsUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { useAcademy } from "@/app/contexts/academy";
 import Stepper from "@/app/components/Stepper";
 import ManualPaymentPanel from "@/app/components/ManualPaymentPanel";
 import PaymentMethodPicker, { isWalletPhoneValid } from "@/app/components/PaymentMethodPicker";
@@ -78,6 +79,9 @@ export default function RegisterPage() {
     const t = useTranslations('auth');
     const tCheckout = useTranslations('checkout');
     const tCommon = useTranslations('common');
+    const tAcademy = useTranslations('academy');
+    const academy = useAcademy(); // null on the plain FitForce register page
+    const [existingAccount, setExistingAccount] = useState(false);
     const locale = useLocale();
     const searchParams = useSearchParams();
     const router = useRouter();
@@ -162,9 +166,21 @@ export default function RegisterPage() {
 
     const set = (field) => (val) => setFormData(prev => ({ ...prev, [field]: val }));
 
+    // On an academy page, "this email already has an account" gets a path forward (log in and add
+    // the academy workspace) instead of a dead end. Everywhere else the message is shown as before.
+    function describeSignupError(err) {
+        const message = err.response?.data?.message;
+        if (academy && err.response?.status === 409 && /email/i.test(message ?? '')) {
+            setExistingAccount(true);
+            return '';
+        }
+        return message || t('registrationFailed');
+    }
+
     async function handleDetailsSubmit(e) {
         e.preventDefault();
         setError('');
+        setExistingAccount(false);
         if (!formData.phoneNumber.trim()) {
             setError(t('phoneRequired'));
             return;
@@ -181,7 +197,7 @@ export default function RegisterPage() {
                 await api.post('/api/auth/check-availability', { email: formData.email, phone });
                 setStep(1);
             } catch (err) {
-                setError(err.response?.data?.message || t('registrationFailed'));
+                setError(describeSignupError(err));
             } finally {
                 setLoading(false);
             }
@@ -202,13 +218,14 @@ export default function RegisterPage() {
                 phone,
                 metaEventId,
                 visitorId: getVisitorId(),
+                academySlug: academy?.slug,
             });
             const slug = res.data?.workspace_slug;
             if (!slug) { router.push('/login'); return; }
             trackPixelEvent('CompleteRegistration', {}, metaEventId);
             redirectToWorkspace(slug, 'dashboard?welcome=1');
         } catch (err) {
-            setError(err.response?.data?.message || t('registrationFailed'));
+            setError(describeSignupError(err));
         } finally {
             setLoading(false);
         }
@@ -241,6 +258,7 @@ export default function RegisterPage() {
                     phone,
                     metaEventId,
                     visitorId: getVisitorId(),
+                    academySlug: academy?.slug,
                 });
                 slug = registerRes.data?.workspace_slug;
                 if (!slug) {
@@ -359,6 +377,14 @@ export default function RegisterPage() {
             </div>
 
             {error && <p className="text-sm text-destructive">{error}</p>}
+            {existingAccount && academy && (
+                <p className="text-sm text-muted-foreground">
+                    {tAcademy('existingAccountHint', { name: academy.name })}{" "}
+                    {/* Plain anchor on purpose: on an academy host /login only exists through the proxy rewrite. */}
+                    {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+                    <a href="/login?join=1" className="text-primary hover:underline">{tAcademy('existingAccountLogin')}</a>
+                </p>
+            )}
             <Button type="submit" color="primary" fullWidth isDisabled={loading} className="mt-2">
                 {loading
                     ? (hasPlan ? t('checkingDetails') : t('creatingAccount'))

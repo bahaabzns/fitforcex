@@ -42,6 +42,9 @@ import { Modal } from "@heroui/react/modal";
 import { Drawer } from "@heroui/react/drawer";
 import { useTranslations, useLocale } from "next-intl";
 import UsageMeter from "@/app/components/upgrade/UsageMeter";
+import PortalBrandStyle from "@/app/components/portal/PortalBrandStyle";
+import AcademyLogo from "@/app/components/academy/AcademyLogo";
+import PoweredByFooter from "@/app/components/academy/PoweredByFooter";
 
 const navLink = (active) =>
     `flex items-center gap-3 px-2.5 py-2 rounded-2xl text-sm w-full text-start transition-colors duration-150 ${
@@ -176,11 +179,24 @@ export default function Sidebar({ collapsed: collapsedProp, isMobile = false, mo
     const allWorkspaces = user?.workspaces ?? [];
     const pendingCount = user?.pendingInvitationsCount ?? 0;
 
+    // White-label theme of the academy this workspace signed up through (permanent attribution, so it
+    // applies on my.<root> regardless of host). null for every other workspace → FitForce defaults.
+    const academy = currentWs?.academy ?? null;
+    const academyBranding = academy
+        ? { ...academy, name: isRTL && academy.nameAr ? academy.nameAr : academy.name, brandColor: academy.accentColor }
+        : null;
+
     const sidebarPanel = (
         <>
             {/* Brand */}
             <div className={`flex items-center px-4 h-16 shrink-0 ${collapsed ? 'justify-center' : 'gap-2'}`}>
-                {collapsed
+                {academyBranding
+                    ? (collapsed
+                        ? <span className="flex size-[30px] shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground" aria-label={academyBranding.name}>
+                            {academyBranding.name.trim().charAt(0).toUpperCase()}
+                          </span>
+                        : <AcademyLogo academy={academyBranding} width={148} height={40} />)
+                    : collapsed
                     ? <NextImage src="/mark.svg" alt="FitForce X" width={30} height={30} priority unoptimized className="shrink-0" />
                     : <>
                         {/* Blue icon stays constant; wordmark flips with theme (see globals.css). */}
@@ -544,6 +560,7 @@ export default function Sidebar({ collapsed: collapsedProp, isMobile = false, mo
 
             {/* Footer: user badge (→ settings/account) + logout icon */}
             <div className="px-3 py-3 shrink-0">
+                {academyBranding && !collapsed && <PoweredByFooter className="block px-3 pb-2" />}
                 {user && (
                     <div className={`flex items-center gap-1 ${collapsed ? 'flex-col' : ''}`}>
                         <Link
@@ -584,6 +601,7 @@ export default function Sidebar({ collapsed: collapsedProp, isMobile = false, mo
 
     return (
         <>
+        {academyBranding && <PortalBrandStyle branding={academyBranding} />}
         {isMobile ? (
             <Drawer isOpen={mobileOpen} onOpenChange={onMobileOpenChange}>
                 <Drawer.Backdrop isDismissable>

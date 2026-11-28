@@ -11,6 +11,7 @@ import { Label } from "@heroui/react/label";
 import { Input } from "@heroui/react/input";
 import { Button } from "@heroui/react/button";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { useAcademy } from "@/app/contexts/academy";
 
 function LoginContent() {
     const t = useTranslations('auth');
@@ -23,6 +24,25 @@ function LoginContent() {
     const [success, setSuccess] = useState(searchParams.get('reset') === 'success' ? t('resetSuccess') : '');
     const [loading, setLoading] = useState(false);
     const [checking, setChecking] = useState(true);
+    const academy = useAcademy(); // null on the plain FitForce login page
+    const tAcademy = useTranslations('academy');
+    // "Log in to join": an existing coach arriving from the academy register page (?join=1).
+    const wantsJoin = !!academy && searchParams.get('join') === '1';
+
+    // Gives the signed-in coach their academy workspace (the server reuses one they already have),
+    // switches the session to it and opens it. The redirect target comes from the server's response —
+    // never from the URL — so there is no open-redirect surface here.
+    async function joinAcademyAndOpen() {
+        try {
+            const joined = await api.post(`/api/academies/${academy.slug}/join`, {});
+            await api.post('/api/auth/switch-workspace', { workspaceId: joined.data.id });
+            redirectToDashboard(joined.data.slug);
+        } catch {
+            setError(tAcademy('joinFailed', { name: academy.name }));
+            setChecking(false);
+            setLoading(false);
+        }
+    }
 
     useEffect(() => {
         api.get('/api/auth/me')
@@ -30,12 +50,15 @@ function LoginContent() {
                 // Email-verification gate disabled for now.
                 const slug = res.data?.currentWorkspace?.slug;
                 if (slug) {
+                    if (wantsJoin) { joinAcademyAndOpen(); return; }
                     redirectToDashboard(slug);
                     return;
                 }
                 setChecking(false);
             })
             .catch(() => setChecking(false));
+        // Runs once on arrival; wantsJoin/joinAcademyAndOpen only depend on the (stable) academy and URL.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [router]);
 
     const handleSubmit = async (e) => {
@@ -45,6 +68,7 @@ function LoginContent() {
         setSuccess('');
         try {
             await api.post('/api/auth/login', { ...formData, email: normalizeEmail(formData.email) });
+            if (wantsJoin) { await joinAcademyAndOpen(); return; }
             const me = await api.get('/api/auth/me');
             // Email-verification gate disabled for now.
             const slug = me.data?.currentWorkspace?.slug;
