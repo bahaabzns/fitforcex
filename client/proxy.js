@@ -6,6 +6,7 @@ const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'fitforce.app';
 // while off, this file makes no extra request and behaves exactly as it did before academies existed.
 const ACADEMIES_ENABLED = process.env.ACADEMIES_ENABLED === 'true';
 const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
+const ACADEMY_SLUG_HEADER = 'x-academy-slug';
 const ACADEMY_LOOKUP_TTL_MS = 60_000;
 const ACADEMY_LOOKUP_TIMEOUT_MS = 1500;
 const ACADEMY_LOOKUP_MAX_ENTRIES = 2000;
@@ -67,7 +68,11 @@ function routeAcademyRequest(request, slug, pathname) {
     const url = request.nextUrl.clone();
     url.protocol = 'http:';
     url.pathname = `/academy/${slug}${pathname === '/' ? '' : pathname}`;
-    return NextResponse.rewrite(url);
+    // Lets the root layout know this is an academy page (no third-party trackers there). Set here, from the
+    // verified host, so a visitor's own header is overwritten.
+    const forwardedHeaders = new Headers(request.headers);
+    forwardedHeaders.set(ACADEMY_SLUG_HEADER, slug);
+    return NextResponse.rewrite(url, { request: { headers: forwardedHeaders } });
 }
 
 export async function proxy(request) {

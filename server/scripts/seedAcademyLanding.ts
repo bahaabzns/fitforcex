@@ -15,12 +15,14 @@ import type { LandingConfig } from '../src/lib/landingConfig';
 const SAMPLE_TEXT: LandingConfig['text'] = {
     en: {
         'hero.title': 'Coach smarter with Dr Sherif',
+        'hero.highlight': 'and grow your clients.',
         'hero.subtitle': 'Training plans, nutrition and client check-ins in one place, built for the Dr Sherif coaching community.',
         'faq.title': 'Questions coaches ask',
         'cta.title': 'Join the Dr Sherif coaching community',
     },
     ar: {
         'hero.title': 'درّب بذكاء مع د. شريف',
+        'hero.highlight': 'وحقق نتائج عملائك.',
         'hero.subtitle': 'خطط التدريب والتغذية ومتابعة العملاء في مكان واحد، مصمم لمجتمع المدربين مع د. شريف.',
         'faq.title': 'أسئلة يسألها المدربون',
         'cta.title': 'انضم إلى مجتمع المدربين مع د. شريف',

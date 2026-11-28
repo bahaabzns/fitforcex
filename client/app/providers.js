@@ -14,7 +14,7 @@ import { isDemoFrame } from '@/lib/axios';
 
 const subscribeNoop = () => () => {};
 
-export function Providers({ children, defaultTheme = 'system', locale = 'en', messages = {} }) {
+export function Providers({ children, defaultTheme = 'system', locale = 'en', messages = {}, thirdPartyTrackers = true }) {
     // Inside the landing page's demo iframe: always dark, and no analytics of any kind.
     const inDemo = useSyncExternalStore(subscribeNoop, isDemoFrame, () => false);
     return (
@@ -34,9 +34,9 @@ export function Providers({ children, defaultTheme = 'system', locale = 'en', me
                     <RouterProvider>
                         {inDemo && <style>{`html, body { scrollbar-width: none; -ms-overflow-style: none; } html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display: none; } main > div { padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }`}</style>}
                         <OverlayInertFix />
-                        {!inDemo && <MetaPixelTracker />}
+                        {!inDemo && thirdPartyTrackers && <MetaPixelTracker />}
                         {!inDemo && <VisitorTracker />}
-                        {!inDemo && <ClarityTracker />}
+                        {!inDemo && thirdPartyTrackers && <ClarityTracker />}
                         {children}
                         {/* Success/failure confirmations (e.g. the auto-assign rules table). */}
                         <Toast.Provider placement="bottom end" />
