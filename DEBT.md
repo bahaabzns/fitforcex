@@ -866,3 +866,35 @@ Format:
 **Why it matters:** Local testing of anything with a logo needs S3 credentials or a workaround; test runs slowly accumulate files.
 **Effort:** S (serve `uploads/` in non-production, and delete test uploads in `afterAll`)
 **Priority:** L
+
+## 2026-11-29 — Four copies of the pay-for-a-plan dialog
+
+**Type:** Duplication
+**What:** The "choose a method → create-invoice → manual / gateway panel" flow now exists in four places: the register wizard, the Subscription settings page, the upgrade popup (`UpgradeModal`) and the new `PlanCheckout` (used by the academy plans page). `PlanCheckout` was built as the shared version, but the three older copies were left alone to avoid touching live paid-upgrade UI in the same change.
+**Why it matters:** A change to checkout (new method, new error code such as `plan_not_available`) has to be made in four places or it behaves differently depending on where the coach starts.
+**Effort:** M (move the three older flows onto `PlanCheckout`, with the register wizard's extra register-then-pay step handled by the caller)
+**Priority:** M
+
+## 2026-11-29 — Academy commission: simplifications to revisit
+
+**Type:** Shortcut
+**What:** Commission is calculated on the gross amount collected (gateway fees are not netted, because they are not stored per payment). A payment is either paid or not, so a partial refund is not modelled (a refund voids the whole entry). A statement month is a calendar month in Cairo time (`STATEMENT_TIME_ZONE` in `lib/commission.ts`). Payouts are recorded by hand and nothing reconciles them against a bank.
+**Why it matters:** If you start netting fees or handling partial refunds, the entry needs a fee / refunded amount column and the statements need to subtract them; existing entries would be treated as zero-fee, zero-refund.
+**Effort:** M
+**Priority:** L (until academies earn meaningful amounts)
+
+## 2026-11-29 — prisma generate fails while the dev API is running; C: fills up during test runs
+
+**Type:** Dev environment
+**What:** (1) On Windows `npx prisma generate` fails with EPERM when the dev API holds `query_engine-windows.dll.node`; renaming the loaded DLL aside lets generate succeed (the running API keeps its loaded copy). That left `server/node_modules/.prisma/client/query_engine-windows.dll.node.locked-by-dev-api` (and older `.tmp*` leftovers from failed generates), which can be deleted once the API is stopped. (2) Postgres lives in `C:/pgdata` with `max_wal_size = 1GB`, and C: has been at 98-100% full; heavy test runs churn the write-ahead log, and with C: nearly full Node itself sometimes failed to start ("Fatal process out of memory: Re-embedded builtins").
+**Why it matters:** A full local disk can crash Postgres (which also hosts the dev database) and makes test runs flaky for reasons unrelated to the code.
+**Effort:** S (free space on C:, or lower `max_wal_size` / move the data directory to D:)
+**Priority:** M
+
+## 2026-11-29 — One academies test failed once under load
+
+**Type:** Knowledge
+**What:** `academies.test.ts › sign-up through an academy links the new workspace to it` failed once when the academy and billing suites ran together while C: was nearly full and a Node process was crashing for lack of memory. It passed alone, three times in a row in its own file, and in every later combined run. The failure message was not captured, so the cause is inferred (resource pressure), not proven.
+**Why it matters:** If it recurs on a healthy machine it is a real race (sign-up runs background library cloning after the response).
+**Effort:** S (re-run with full output next time it fails)
+**Priority:** L
