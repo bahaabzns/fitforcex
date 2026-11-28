@@ -82,7 +82,7 @@ export function normalizeBannerLink(raw: unknown): string | null | 'invalid' {
 // ── Storage ─────────────────────────────────────────────────────────────────────────────
 const s3Configured = !!(env.S3_BUCKET && env.S3_ACCESS_KEY && env.S3_SECRET_KEY);
 
-async function removeStoredImage(key: string | null | undefined): Promise<void> {
+export async function removeStoredImage(key: string | null | undefined): Promise<void> {
     if (!key) return;
     // storage.deleteFile unlinks the bare key in local-disk mode, but local files live under uploads/
     await deleteFile(s3Configured ? key : `uploads/${key}`).catch(() => undefined);
@@ -94,7 +94,7 @@ type ImageResult = { key: string } | { error: string };
  * Validates by decoded content (not extension/mimetype), strips metadata, bounds dimensions,
  * re-encodes to WebP and stores under branding/<workspaceId>/. SVG/GIF are rejected by format.
  */
-async function processAndStoreImage(
+export async function processAndStoreImage(
     buffer: Buffer, workspaceId: string, kind: 'logo' | 'banner',
 ): Promise<ImageResult> {
     const meta = await sharp(buffer, { limitInputPixels: MAX_INPUT_PIXELS }).metadata().catch(() => null);

@@ -48,6 +48,11 @@ export const env = {
     // across my., admin., and all slug. subdomains. Empty string = host-only (dev default).
     COOKIE_DOMAIN:        process.env.COOKIE_DOMAIN ?? '',
 
+    // Academies (white-label sign-up pages at <academy>.<root>). Off by default: while false the
+    // public academy lookup answers 404 and sign-up ignores `academySlug`, so deploying the code
+    // changes nothing. The client proxy reads the same variable name. Admin CRUD is always on.
+    ACADEMIES_ENABLED:    process.env.ACADEMIES_ENABLED === 'true',
+
     // Email (SMTP)
     SMTP_HOST:            process.env.SMTP_HOST ?? '',
     SMTP_PORT:            parseInt(process.env.SMTP_PORT ?? '587', 10),

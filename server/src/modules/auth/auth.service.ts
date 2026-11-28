@@ -34,14 +34,9 @@ export function cookieOptions() {
     };
 }
 
-export function normalizeSlug(raw: string): string {
-    return raw
-        .toString()
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)/g, '');
-}
+// Slug rules live in lib/slugRegistry.ts (shared with workspaces and academies); re-exported
+// here because auth code and its tests import it from this module.
+export { normalizeSlug } from '../../lib/slugRegistry';
 
 // Shared by register() (step 2 — actually creates the account) and the
 // checkout wizard's step-1 "can I use this email/phone" pre-check, so the two

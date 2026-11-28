@@ -30,7 +30,7 @@ export async function resetTestDb(): Promise<void> {
                 subscription_status_audit, subscription_access_policies,
                 package_variations, packages, transactions,
                 workspace_members, workspace_subscriptions,
-                workspaces, user_sessions,
+                workspaces, organizations, user_sessions,
                 visitor_sessions, visitors,
                 password_reset_tokens, users
             RESTART IDENTITY CASCADE

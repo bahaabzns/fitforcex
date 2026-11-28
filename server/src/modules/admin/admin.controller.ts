@@ -280,7 +280,7 @@ const ACCESS_STATUS_CASE_AGG = `
 `;
 
 export async function getWorkspaces(req: Request, res: Response, next: NextFunction) {
-    const { search = '', plan = '', status = '', archived = 'false', page = 1, limit = 20, minClients = '', maxClients = '' } = req.query as Record<string, string>;
+    const { search = '', plan = '', status = '', archived = 'false', page = 1, limit = 20, minClients = '', maxClients = '', academyId = '' } = req.query as Record<string, string>;
     const offset       = (parseInt(page as string) - 1) * parseInt(limit as string);
     const showArchived = archived === 'true';
 
@@ -292,6 +292,10 @@ export async function getWorkspaces(req: Request, res: Response, next: NextFunct
         if (plan) {
             params.push(plan);
             conditions.push(`p.name = $${params.length}`);
+        }
+        if (academyId) {
+            params.push(academyId);
+            conditions.push(`w.organization_id = $${params.length}`);
         }
         const where = conditions.join(' AND ');
 
@@ -316,6 +320,7 @@ export async function getWorkspaces(req: Request, res: Response, next: NextFunct
         const [rows, countRows] = await Promise.all([
             prisma.$queryRawUnsafe<Row[]>(`
                 SELECT w.id, w.slug, w.name, w.archived_at, w.created_at,
+                       w.organization_id, o.name AS academy_name, o.slug AS academy_slug,
                        u.fname AS owner_fname, u.lname AS owner_lname, u.email AS owner_email, u.phone AS owner_phone,
                        COALESCE(p.name, 'none') AS plan, COALESCE(p.display_name, 'No Plan') AS plan_display,
                        COUNT(DISTINCT wm.id)::int AS member_count, COUNT(DISTINCT c.id)::int AS client_count,
@@ -323,12 +328,13 @@ export async function getWorkspaces(req: Request, res: Response, next: NextFunct
                        ${ACCESS_STATUS_CASE_AGG} AS access_status
                 FROM workspaces w
                 JOIN users u ON u.id = w.owner_id
+                LEFT JOIN organizations o ON o.id = w.organization_id
                 LEFT JOIN workspace_subscriptions ws ON ws.workspace_id = w.id
                 LEFT JOIN plans p ON p.id = ws.plan_id
                 LEFT JOIN workspace_members wm ON wm.workspace_id = w.id AND wm.is_active = TRUE
                 LEFT JOIN clients c ON c.workspace_id = w.id AND c.is_demo = FALSE
                 WHERE ${where}
-                GROUP BY w.id, u.id, p.id
+                GROUP BY w.id, u.id, p.id, o.id
                 ${having}
                 ORDER BY w.created_at DESC
                 LIMIT $${params.length + 1} OFFSET $${params.length + 2}

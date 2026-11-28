@@ -6,61 +6,27 @@ import { DEFAULT_PERMISSIONS, VALID_ROLES } from '../../lib/defaultPermissions';
 import { checkSeatLimit } from '../../lib/seatLimits';
 import { prisma } from '../../lib/prisma';
 import { normalizeEmail } from '../../utils/email';
-
-// Must stay in sync with client/middleware.js RESERVED set
-const RESERVED_SLUGS = new Set([
-    'my', 'admin', 'www', 'api', 'mail', 'smtp',
-    'app', 'portal', 'management', 'static', 'assets', 'cdn',
-]);
-
-export function normalizeSlug(raw: string): string {
-    return raw
-        .toString()
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)/g, '');
-}
+import { normalizeSlug, getSlugStatus } from '../../lib/slugRegistry';
+import { createFreePlanWorkspace, SlugUnavailableError } from './workspaces.service';
 
 export async function createWorkspace(req: Request, res: Response, next: NextFunction) {
     const { name, slug } = req.body as { name?: string; slug?: string };
     if (!name?.trim()) return res.status(400).json({ message: 'Workspace name is required' });
 
     try {
-        const rawSlug      = slug?.trim() || name;
-        let normalizedSlug = normalizeSlug(rawSlug) || `workspace-${Date.now()}`;
+        const rawSlug        = slug?.trim() || name;
+        const normalizedSlug = normalizeSlug(rawSlug) || `workspace-${Date.now()}`;
 
-        if (RESERVED_SLUGS.has(normalizedSlug)) {
-            return res.status(400).json({ message: `"${normalizedSlug}" is a reserved slug and cannot be used` });
-        }
-
-        const conflict = await prisma.workspaces.findFirst({
-            where: { slug: normalizedSlug },
-            select: { id: true },
+        const workspace = await createFreePlanWorkspace({
+            ownerUserId: req.user!.userId, name: name.trim(),
+            slug: normalizedSlug, slugCustomized: !!slug?.trim(),
         });
-        if (conflict) normalizedSlug = `${normalizedSlug}-${Date.now()}`;
-
-        const newWorkspaceId = createId();
-        const workspace      = await prisma.workspaces.create({
-            data: {
-                id: newWorkspaceId, slug: normalizedSlug, name: name.trim(),
-                owner_id: req.user!.userId, slug_customized: !!slug?.trim(),
-            },
-            select: { id: true, slug: true, name: true, owner_id: true, created_at: true },
-        });
-
-        const freePlan = await prisma.plans.findFirst({
-            where: { name: 'free' },
-            select: { id: true },
-        });
-        if (freePlan) {
-            await prisma.workspace_subscriptions.create({
-                data: { id: createId(), workspace_id: workspace.id, plan_id: freePlan.id },
-            });
-        }
 
         res.status(201).json(workspace);
     } catch (err) {
+        if (err instanceof SlugUnavailableError) {
+            return res.status(400).json({ message: `"${err.slug}" is a reserved slug and cannot be used` });
+        }
         const httpErr = err as { status?: number; message?: string };
         if (httpErr.status) return res.status(httpErr.status).json({ message: httpErr.message });
         next(err);
@@ -153,15 +119,11 @@ export async function updateSlug(req: Request, res: Response, next: NextFunction
 
         const normalized = normalizeSlug(slug.trim());
         if (!normalized) return res.status(400).json({ message: 'Slug must contain alphanumeric characters' });
-        if (RESERVED_SLUGS.has(normalized)) {
+        const slugStatus = await getSlugStatus(normalized, { exceptWorkspaceId: req.user!.workspaceId });
+        if (slugStatus === 'reserved') {
             return res.status(400).json({ message: `"${normalized}" is a reserved slug and cannot be used` });
         }
-
-        const conflict = await prisma.workspaces.findFirst({
-            where: { slug: normalized, id: { not: req.user!.workspaceId } },
-            select: { id: true },
-        });
-        if (conflict) return res.status(409).json({ message: 'Slug is already taken' });
+        if (slugStatus !== 'free') return res.status(409).json({ message: 'Slug is already taken' });
 
         const updated = await prisma.workspaces.update({
             where:  { id: req.user!.workspaceId },

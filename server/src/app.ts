@@ -58,6 +58,7 @@ import insightsRouter from './modules/insights/index';
 import pdfExportRouter from './modules/pdfExport/index';
 import tutorialsRouter from './modules/tutorials/index';
 import brandingRouter from './modules/branding/index';
+import academiesRouter from './modules/academies/index';
 import trackingRouter from './modules/tracking/index';
 import { coachRouter as announcementsRouter, adminRouter as adminAnnouncementsRouter } from './modules/announcements/announcements.routes';
 
@@ -159,6 +160,7 @@ app.use('/api/insights',       apiLimiter, insightsRouter);
 app.use('/api/pdf-export',     apiLimiter, pdfExportRouter);
 app.use('/api/tutorials',      apiLimiter, tutorialsRouter);
 app.use('/api/branding',       apiLimiter, brandingRouter);
+app.use('/api/academies',      apiLimiter, academiesRouter);
 app.use('/api/announcements',  apiLimiter, announcementsRouter);
 
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));

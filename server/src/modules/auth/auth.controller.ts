@@ -9,6 +9,8 @@ import { normalizeEmail } from '../../utils/email';
 import { cloneDefaultLibraries, getLibraryCounts } from '../../lib/libraryClone';
 import { sendMetaEvent } from '../../lib/metaConversions';
 import { linkVisitorToWorkspace } from '../tracking/tracking.service';
+import { findActiveAcademyBySlug, findAcademyForWorkspace } from '../academies/academies.service';
+import { getSlugStatus, lockSlug } from '../../lib/slugRegistry';
 import logger from '../../logger';
 import {
     cookieOptions, normalizeSlug, buildToken, buildTokenForWorkspace,
@@ -19,7 +21,7 @@ import {
 
 export async function register(req: Request, res: Response, next: NextFunction) {
     try {
-        const { fname, lname, email, password, phone, workspaceName, metaEventId, visitorId } = req.body as Record<string, string | undefined>;
+        const { fname, lname, email, password, phone, workspaceName, metaEventId, visitorId, academySlug } = req.body as Record<string, string | undefined>;
 
         if (!password || typeof password !== 'string' || !password.trim()) {
             return res.status(400).json({ message: 'Password is required' });
@@ -34,16 +36,23 @@ export async function register(req: Request, res: Response, next: NextFunction) 
         const rawSlug        = normalizedEmail.split('@')[0] || `${fname}-${lname}`;
         const normalizedSlug = normalizeSlug(rawSlug) || `coach-${Date.now()}`;
 
-        const slugConflict = await prisma.workspaces.findFirst({
-            where: { slug: normalizedSlug }, select: { slug: true },
-        });
-        const slug = slugConflict ? `${normalizedSlug}-${Date.now()}` : normalizedSlug;
+        // Attribution: only a real, active academy counts; anything else (typo, archived, feature
+        // off) is ignored so a stale link can never block a sign-up.
+        const academy = typeof academySlug === 'string' && academySlug ? await findActiveAcademyBySlug(academySlug) : null;
 
         const userId      = createId();
         const workspaceId = createId();
+        let slug          = normalizedSlug;
 
         try {
             const [user] = await prisma.$transaction(async (tx) => {
+                // Slugs share one namespace with academies and reserved names (lib/slugRegistry.ts).
+                await lockSlug(tx, normalizedSlug);
+                if ((await getSlugStatus(normalizedSlug, { db: tx })) !== 'free') {
+                    slug = `${normalizedSlug}-${Date.now()}`;
+                    await lockSlug(tx, slug);
+                }
+
                 const newUser = await tx.users.create({
                     data: {
                         id: userId, fname: fname || '', lname: lname || '',
@@ -61,6 +70,7 @@ export async function register(req: Request, res: Response, next: NextFunction) 
                         id: workspaceId, slug, name: trimmedWorkspaceName || `${fname}'s Workspace`,
                         owner_id: newUser.id, slug_customized: false,
                         clone_status: 'pending',
+                        ...(academy ? { organization_id: academy.id, attributed_at: new Date() } : {}),
                     },
                 });
 
@@ -263,10 +273,11 @@ export async function getMe(req: Request, res: Response, next: NextFunction) {
         });
         if (!user) return res.status(404).json({ message: 'User not found' });
 
-        const [wsContext, workspaces, pendingInvitationsCount] = await Promise.all([
+        const [wsContext, workspaces, pendingInvitationsCount, academy] = await Promise.all([
             buildTokenForWorkspace(user.id, req.user!.workspaceId),
             fetchUserWorkspaces(user.id),
             fetchPendingInvitationsCount(user.id),
+            findAcademyForWorkspace(req.user!.workspaceId),
         ]);
 
         res.status(200).json({
@@ -281,6 +292,8 @@ export async function getMe(req: Request, res: Response, next: NextFunction) {
                 name:        wsContext.name,
                 role:        wsContext.role,
                 permissions: wsContext.permissions,
+                // Theme of the academy this workspace signed up through; null for everyone else.
+                academy,
             },
             workspaces,
             pendingInvitationsCount,
@@ -356,11 +369,11 @@ export async function updateWorkspaceSlug(req: Request, res: Response, next: Nex
         const normalized = normalizeSlug(new_slug);
         if (!normalized) return res.status(400).json({ message: 'Slug must contain alphanumeric characters' });
 
-        const conflict = await prisma.workspaces.findFirst({
-            where: { slug: normalized, id: { not: req.user!.workspaceId } },
-            select: { id: true },
-        });
-        if (conflict) return res.status(409).json({ message: 'Slug is already taken' });
+        const slugStatus = await getSlugStatus(normalized, { exceptWorkspaceId: req.user!.workspaceId });
+        if (slugStatus === 'reserved') {
+            return res.status(400).json({ message: `"${normalized}" is a reserved slug and cannot be used` });
+        }
+        if (slugStatus !== 'free') return res.status(409).json({ message: 'Slug is already taken' });
 
         const updated = await prisma.workspaces.update({
             where:  { id: req.user!.workspaceId },

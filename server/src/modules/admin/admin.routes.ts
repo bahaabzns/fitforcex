@@ -10,6 +10,10 @@ import * as conversionsController from './conversions.controller';
 import * as upgradeFunnelController from './upgradeFunnel.controller';
 import * as demoClientReportController from './demoClientReport.controller';
 import * as followUpsController from './followUps.controller';
+import * as academiesController from './adminAcademies.controller';
+import multer from 'multer';
+import { makeMemoryUploader } from '../../lib/storage';
+import { BRANDING_LIMITS } from '../branding/branding.service';
 import insightsAdminRouter from '../insights/insightsAdmin.routes';
 
 const router = Router();
@@ -238,6 +242,60 @@ router.post('/workspaces/:id/manual-addon',   adminAuthMiddleware, adminControll
 router.post('/workspaces/:id/resync-price',   adminAuthMiddleware, adminController.resyncSubscriptionPrice);
 router.post('/workspaces/:id/restore',        adminAuthMiddleware, adminController.restoreWorkspace);
 router.post('/workspaces/:id/archive',        adminAuthMiddleware, adminController.archiveWorkspace);
+
+// ── Academies ────────────────────────────────────────────────────────────────────────────
+// Memory upload: the branding image pipeline validates and re-encodes before anything is stored.
+const academyLogoUpload = makeMemoryUploader({ maxSize: BRANDING_LIMITS.logoMaxBytes }).single('file');
+
+/**
+ * @openapi
+ * /admin/academies:
+ *   get:
+ *     summary: List academies with their linked-workspace counts
+ *     tags: [Admin]
+ *   post:
+ *     summary: Create an academy (slug is checked against workspaces, academies and reserved names)
+ *     tags: [Admin]
+ * /admin/academies/{id}:
+ *   get:
+ *     summary: One academy
+ *     tags: [Admin]
+ *   put:
+ *     summary: Edit name, Arabic name and accent colour (the slug is permanent)
+ *     tags: [Admin]
+ * /admin/academies/{id}/logo:
+ *   post:
+ *     summary: Upload the academy logo (?variant=light or dark)
+ *     tags: [Admin]
+ *   delete:
+ *     summary: Clear the academy logo (?variant=light or dark)
+ *     tags: [Admin]
+ * /admin/academies/{id}/archive:
+ *   post:
+ *     summary: Archive an academy (its page stops resolving; linked workspaces keep their attribution)
+ *     tags: [Admin]
+ * /admin/academies/{id}/restore:
+ *   post:
+ *     summary: Restore an archived academy
+ *     tags: [Admin]
+ */
+router.get('/academies',              adminAuthMiddleware, academiesController.listAcademies);
+router.post('/academies',             adminAuthMiddleware, academiesController.createAcademy);
+router.get('/academies/:id',          adminAuthMiddleware, academiesController.getAcademy);
+router.put('/academies/:id',          adminAuthMiddleware, academiesController.updateAcademy);
+router.post('/academies/:id/logo',    adminAuthMiddleware, (req, res, next) => {
+    academyLogoUpload(req, res, (err?: unknown) => {
+        if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+            res.status(413).json({ message: 'Image is too large — maximum 1 MB' });
+            return;
+        }
+        if (err) { next(err); return; }
+        academiesController.uploadAcademyLogo(req, res).catch(next);
+    });
+});
+router.delete('/academies/:id/logo',  adminAuthMiddleware, academiesController.removeAcademyLogo);
+router.post('/academies/:id/archive', adminAuthMiddleware, (req, res) => academiesController.setAcademyArchived(req, res, true));
+router.post('/academies/:id/restore', adminAuthMiddleware, (req, res) => academiesController.setAcademyArchived(req, res, false));
 
 /**
  * @openapi
