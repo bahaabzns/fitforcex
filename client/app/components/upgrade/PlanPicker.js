@@ -10,7 +10,7 @@ import UpgradePlanCard, { selectableVariations } from './UpgradePlanCards';
 // Latin digits in both languages, matching the landing page and checkout.
 const formatNumber = (value) => Number(value).toLocaleString('en-US');
 
-// The landing page's pricing cards for a coach who is already signed in: loads the public plans,
+// The landing page's pricing cards for a coach who is already signed in: loads the plans this workspace is offered (the public pricing, or its academy's own set),
 // hides sizes that are free or too small for their current clients, pre-selects the best fit, and
 // reports the chosen plan + size through onChoose(plan, variation). Used by the upgrade popup and
 // the Subscription settings page so both look and behave the same.
@@ -28,7 +28,8 @@ export default function PlanPicker({ subscription, onChoose, renewLabel = null }
 
     useEffect(() => {
         let cancelled = false;
-        api.get('/api/plans')
+        // The plans this workspace is offered: the public pricing, or its academy's own set.
+        api.get('/api/billing/available-plans')
             .then(res => { if (!cancelled) setPlans(res.data); })
             .catch(() => { if (!cancelled) setLoadFailed(true); });
         return () => { cancelled = true; };

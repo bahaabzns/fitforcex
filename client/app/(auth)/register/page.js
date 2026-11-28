@@ -144,7 +144,8 @@ export default function RegisterPage() {
     useEffect(() => {
         if (!planSlug) { setPlanLoading(false); return; }
         Promise.all([
-            api.get('/api/plans'),
+            // On an academy page the plan comes from that academy's own set (which may hide plans the main site shows).
+            api.get(academy ? `/api/academies/${academy.slug}/plans` : '/api/plans'),
             api.get('/api/plans/billing-discounts'),
         ]).then(([plansRes, discountsRes]) => {
             const foundPlan = plansRes.data.find((p) => p.name === planSlug);
@@ -158,7 +159,7 @@ export default function RegisterPage() {
             }
         }).catch(() => { /* falls back to a plain signup below */ })
           .finally(() => setPlanLoading(false));
-    }, [planSlug, variationIdParam, periodKey]);
+    }, [planSlug, variationIdParam, periodKey, academy]);
 
     // Whether the wizard actually has a real plan to sell — false if the query string was
     // missing/stale, in which case registration behaves exactly like a plain signup.

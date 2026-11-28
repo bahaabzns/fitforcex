@@ -49,6 +49,7 @@ describe('proxy — academy hosts', () => {
         expect(rewriteTarget(await proxy(requestTo('epf.lvh.me', '/login')))).toContain('/academy/epf/login');
         expect(rewriteTarget(await proxy(requestTo('epf.lvh.me', '/register')))).toContain('/academy/epf/register');
         expect(rewriteTarget(await proxy(requestTo('epf.lvh.me', '/forgot-password')))).toContain('/academy/epf/forgot-password');
+        expect(rewriteTarget(await proxy(requestTo('epf.lvh.me', '/plans')))).toContain('/academy/epf/plans');
     });
 
     test('an academy host sends everything else (portal, dashboard, admin…) to the marketing site', async () => {

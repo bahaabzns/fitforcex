@@ -9,8 +9,8 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
 const ACADEMY_LOOKUP_TTL_MS = 60_000;
 const ACADEMY_LOOKUP_TIMEOUT_MS = 1500;
 const ACADEMY_LOOKUP_MAX_ENTRIES = 2000;
-// First path segments an academy host serves (the pre-login pages). Anything else goes to the marketing site.
-const ACADEMY_PATHS = new Set(['', 'login', 'register', 'forgot-password', 'reset-password', 'check-mail']);
+// First path segments an academy host serves (the pre-login pages, and the plans/renewal page). Anything else goes to the marketing site.
+const ACADEMY_PATHS = new Set(['', 'login', 'register', 'forgot-password', 'reset-password', 'check-mail', 'plans']);
 
 // Subdomains that are NOT coach slugs — route normally
 const RESERVED = new Set(['my', 'admin', 'www', 'api', 'mail', 'smtp']);

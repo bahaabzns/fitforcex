@@ -1215,7 +1215,19 @@
     "login": "Log in",
     "existingAccountHint": "This email already has a FitForce account. Log in to add your {name} workspace.",
     "existingAccountLogin": "Log in to continue",
-    "joinFailed": "Couldn't add your {name} workspace — please try again."
+    "joinFailed": "Couldn't add your {name} workspace — please try again.",
+    "plansTitle": "Plans",
+    "plansHeading": "Your plan",
+    "plansSubtitle": "Choose or renew your plan with {name}.",
+    "plansLoadFailed": "Couldn't load your plans — refresh the page and try again.",
+    "joinPrompt": "You don't have a {name} workspace yet. Add one to see plans and subscribe.",
+    "joinButton": "Add my workspace",
+    "currentPlan": "Current plan: {plan}",
+    "expiresOn": "Active until {date}",
+    "noExpiry": "No expiry date",
+    "openWorkspace": "Open my workspace",
+    "planNotAvailable": "This plan isn't available for your workspace.",
+    "overLimit": "You currently have more clients than this plan allows (max {limit}). Reduce usage before switching."
   },
   "auth": {
     "login": "Login",

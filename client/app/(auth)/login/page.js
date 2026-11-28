@@ -13,6 +13,9 @@ import { Button } from "@heroui/react/button";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useAcademy } from "@/app/contexts/academy";
 
+// Pages on an academy host that sign-in may return to. Add paths here deliberately; never accept free text.
+const ACADEMY_NEXT_PATHS = ['/plans'];
+
 function LoginContent() {
     const t = useTranslations('auth');
     const tCommon = useTranslations('common');
@@ -28,6 +31,9 @@ function LoginContent() {
     const tAcademy = useTranslations('academy');
     // "Log in to join": an existing coach arriving from the academy register page (?join=1).
     const wantsJoin = !!academy && searchParams.get('join') === '1';
+    // Where to go after signing in on an academy host (?next=/plans). Matched against a fixed list of exact
+    // paths — never parsed or followed as a URL — so it cannot send anyone to another site.
+    const nextPath = academy && ACADEMY_NEXT_PATHS.includes(searchParams.get('next')) ? searchParams.get('next') : null;
 
     // Gives the signed-in coach their academy workspace (the server reuses one they already have),
     // switches the session to it and opens it. The redirect target comes from the server's response —
@@ -51,6 +57,7 @@ function LoginContent() {
                 const slug = res.data?.currentWorkspace?.slug;
                 if (slug) {
                     if (wantsJoin) { joinAcademyAndOpen(); return; }
+                    if (nextPath) { window.location.assign(nextPath); return; }
                     redirectToDashboard(slug);
                     return;
                 }
@@ -69,6 +76,7 @@ function LoginContent() {
         try {
             await api.post('/api/auth/login', { ...formData, email: normalizeEmail(formData.email) });
             if (wantsJoin) { await joinAcademyAndOpen(); return; }
+            if (nextPath) { window.location.assign(nextPath); return; }
             const me = await api.get('/api/auth/me');
             // Email-verification gate disabled for now.
             const slug = me.data?.currentWorkspace?.slug;
