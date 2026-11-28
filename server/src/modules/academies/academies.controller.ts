@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { ACADEMY_SLUG_PATTERN, normalizeSlug } from '../../lib/slugRegistry';
 import { createFreePlanWorkspace, SlugUnavailableError } from '../workspaces/workspaces.service';
+import { listPlanCatalog, resolveCatalogScope } from '../../lib/planCatalog';
 import { findActiveAcademyBySlug } from './academies.service';
 
 const PUBLIC_CACHE_SECONDS = 30;
@@ -74,4 +75,34 @@ export async function joinAcademy(req: Request, res: Response) {
         }
         throw err;
     }
+}
+
+/**
+ * Public: the plans this academy's page offers — the main site's plans, or the academy's own set when it
+ * runs in 'custom' mode. Same payload shape as GET /api/plans.
+ */
+export async function getAcademyPlans(req: Request, res: Response) {
+    const slug = req.params.slug;
+    if (!isPlausibleSlug(slug)) return res.status(404).json({ error: 'Academy not found' });
+
+    const academy = await findActiveAcademyBySlug(slug);
+    if (!academy) return res.status(404).json({ error: 'Academy not found' });
+
+    res.json(await listPlanCatalog(await resolveCatalogScope(academy.id)));
+}
+
+/** Authenticated: the signed-in coach's workspace linked to this academy, or null if they have none yet. */
+export async function getMyAcademyWorkspace(req: Request, res: Response) {
+    const slug = req.params.slug;
+    if (!isPlausibleSlug(slug)) return res.status(404).json({ error: 'Academy not found' });
+
+    const academy = await findActiveAcademyBySlug(slug);
+    if (!academy) return res.status(404).json({ error: 'Academy not found' });
+
+    const workspace = await prisma.workspaces.findFirst({
+        where:   { owner_id: req.user!.userId, organization_id: academy.id, archived_at: null },
+        orderBy: { created_at: 'asc' },
+        select:  { id: true, slug: true, name: true },
+    });
+    res.json({ workspace });
 }

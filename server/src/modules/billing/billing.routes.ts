@@ -142,6 +142,19 @@ router.use((req, res, next) => {
  */
 router.get('/subscription',              billingController.getSubscription);
 router.get('/plans',                     billingController.getPlans);
+/**
+ * @openapi
+ * /billing/available-plans:
+ *   get:
+ *     summary: Plans this workspace is offered (public pricing, or its academy's own set)
+ *     tags: [Billing]
+ *     security:
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: Same shape as GET /plans
+ */
+router.get('/available-plans',           billingController.getAvailablePlans);
 router.post('/create-invoice',           billingController.createInvoice);
 router.get('/addons',                    billingController.getAvailableAddons);
 router.post('/create-addon-invoice',     billingController.createAddonInvoice);

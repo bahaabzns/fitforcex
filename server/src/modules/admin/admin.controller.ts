@@ -23,8 +23,9 @@ async function upsertPlanVariations(tx: Prisma.TransactionClient, planId: string
     if (!Array.isArray(variations)) return;
     if (variations.length === 0) throw { status: 400, message: 'A plan must have at least one variation.' };
 
-    const existing = await tx.plan_variations.findMany({ where: { plan_id: planId }, select: { id: true } });
+    const existing = await tx.plan_variations.findMany({ where: { plan_id: planId }, select: { id: true, is_public: true } });
     const existingIds = new Set(existing.map(v => v.id));
+    const existingIsPublic = new Map(existing.map(v => [v.id, v.is_public]));
     const keptIds = new Set<string>();
 
     const rows = variations.map((raw, index) => {
@@ -43,6 +44,9 @@ async function upsertPlanVariations(tx: Prisma.TransactionClient, planId: string
             payment_link:  (v.payment_link as string | undefined)?.trim() || null,
             is_default:    (v.is_default as boolean | undefined) ?? false,
             is_active:     (v.is_active as boolean | undefined) ?? true,
+            // Only an explicit boolean changes visibility: a save from a form that does not know about
+            // the flag must never turn a hidden (academy-only) variation public.
+            is_public:     typeof v.is_public === 'boolean' ? v.is_public : (isExisting ? existingIsPublic.get(id) ?? true : true),
             sort_order:    index,
         };
         return { id, isNew: !isExisting, data };

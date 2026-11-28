@@ -9,6 +9,7 @@ import { prisma } from '../../lib/prisma';
 import pool from '../../db';
 import { formatPlanVariationLabel } from '../../lib/planVariationLabel';
 import { checkVariationSwitchAllowed } from '../../lib/planVariationSwitch';
+import { canPurchaseVariation, getWorkspaceCatalogScope, listPlanCatalog } from '../../lib/planCatalog';
 import { getEffectiveLimits, getWorkspaceUsageCounts } from '../../lib/seatLimits';
 import { getWorkspaceAccessStatus } from '../../middleware/subscriptionAccessGate';
 import { z } from 'zod';
@@ -170,6 +171,14 @@ export async function getPlans(_req: Request, res: Response, next: NextFunction)
             select: { id: true, name: true, display_name: true, duration_days: true, features: true },
         });
         res.json(plans);
+    } catch (err) { next(err); }
+}
+
+// The plans this workspace is offered: the public pricing, or — for a workspace attributed to an
+// academy in 'custom' plans mode — that academy's own set. Same payload shape as GET /api/plans.
+export async function getAvailablePlans(req: Request, res: Response, next: NextFunction) {
+    try {
+        res.json(await listPlanCatalog(await getWorkspaceCatalogScope(req.user!.workspaceId)));
     } catch (err) { next(err); }
 }
 
@@ -400,6 +409,13 @@ export async function createInvoice(req: Request, res: Response, next: NextFunct
         if (!plan) return res.status(404).json({ error: 'Plan not found' });
         if (!variation) return res.status(404).json({ error: 'Plan variation not found' });
         if (!coach) return res.status(404).json({ error: 'Coach account not found' });
+
+        // A variation hidden from the public pricing can only be bought by a workspace whose academy
+        // has it assigned (or that is already on it) — hiding it from the page alone would still let
+        // anyone holding its id check out.
+        if (!(await canPurchaseVariation(req.user!.workspaceId, variation))) {
+            return res.status(403).json({ error: 'plan_not_available' });
+        }
 
         await checkVariationSwitchAllowed(req.user!.workspaceId, {
             max_clients:    variation.max_clients,

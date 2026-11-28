@@ -40,6 +40,37 @@ router.get('/:slug', controller.getPublicAcademy);
  *       201: { description: Workspace created (Free plan); switch to it with /auth/switch-workspace }
  *       404: { description: Academy not found }
  */
+/**
+ * @openapi
+ * /academies/{slug}/plans:
+ *   get:
+ *     summary: Plans the academy's page offers (the main site's plans, or the academy's own set)
+ *     tags: [Academies]
+ *     security: []
+ *     parameters:
+ *       - { in: path, name: slug, required: true, schema: { type: string } }
+ *     responses:
+ *       200: { description: Same shape as GET /plans }
+ *       404: { description: Academy not found }
+ */
+router.get('/:slug/plans', controller.getAcademyPlans);
+
+/**
+ * @openapi
+ * /academies/{slug}/workspace:
+ *   get:
+ *     summary: The signed-in coach's workspace linked to this academy (null when none)
+ *     tags: [Academies]
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - { in: path, name: slug, required: true, schema: { type: string } }
+ *     responses:
+ *       200: { description: "{ workspace: { id, slug, name } | null }" }
+ *       404: { description: Academy not found }
+ */
+router.get('/:slug/workspace', authMiddleware, controller.getMyAcademyWorkspace);
+
 router.post('/:slug/join', authMiddleware, controller.joinAcademy);
 
 export default router;
