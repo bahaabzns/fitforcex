@@ -57,6 +57,22 @@ router.get('/:slug/plans', controller.getAcademyPlans);
 
 /**
  * @openapi
+ * /academies/{slug}/landing:
+ *   get:
+ *     summary: Landing page content of an active academy (published config + theme; draft with a preview token)
+ *     tags: [Academies]
+ *     security: []
+ *     parameters:
+ *       - { in: path, name: slug, required: true, schema: { type: string } }
+ *       - { in: query, name: preview, required: false, schema: { type: string } }
+ *     responses:
+ *       200: { description: "{ academy, landing, customised, preview }" }
+ *       404: { description: No active academy with this slug }
+ */
+router.get('/:slug/landing', controller.getAcademyLanding);
+
+/**
+ * @openapi
  * /academies/{slug}/workspace:
  *   get:
  *     summary: The signed-in coach's workspace linked to this academy (null when none)

@@ -11,6 +11,8 @@ import * as upgradeFunnelController from './upgradeFunnel.controller';
 import * as demoClientReportController from './demoClientReport.controller';
 import * as followUpsController from './followUps.controller';
 import * as academiesController from './adminAcademies.controller';
+import * as academyLandingController from './adminAcademyLanding.controller';
+import { LANDING_IMAGE_LIMITS } from '../../lib/landingConfig';
 import * as academyFinanceController from './adminAcademyFinance.controller';
 import multer from 'multer';
 import { makeMemoryUploader } from '../../lib/storage';
@@ -295,6 +297,45 @@ router.post('/academies/:id/logo',    adminAuthMiddleware, (req, res, next) => {
     });
 });
 router.delete('/academies/:id/logo',  adminAuthMiddleware, academiesController.removeAcademyLogo);
+/**
+ * @openapi
+ * /admin/academies/{id}/landing:
+ *   get:
+ *     summary: Landing page draft, publish state and what blocks publishing
+ *   put:
+ *     summary: Save the draft (body { baseVersion, config }); 409 when someone saved since baseVersion
+ * /admin/academies/{id}/landing/publish:
+ *   post:
+ *     summary: Publish the draft; 422 with `problems` while a requirement (contact link, Arabic hero/SEO) is missing
+ * /admin/academies/{id}/landing/reset:
+ *   post:
+ *     summary: Unpublish and clear the draft (the page shows the FitForce defaults again)
+ * /admin/academies/{id}/landing/preview:
+ *   post:
+ *     summary: Short-lived token for rendering the draft on the public page
+ * /admin/academies/{id}/landing/images/{slot}:
+ *   post:
+ *     summary: Upload the hero or share image into the draft
+ *   delete:
+ *     summary: Remove the hero or share image from the draft
+ */
+const academyLandingImageUpload = makeMemoryUploader({ maxSize: LANDING_IMAGE_LIMITS.heroMaxBytes }).single('file');
+router.get('/academies/:id/landing',           adminAuthMiddleware, academyLandingController.getAcademyLanding);
+router.put('/academies/:id/landing',           adminAuthMiddleware, academyLandingController.saveAcademyLanding);
+router.post('/academies/:id/landing/publish',  adminAuthMiddleware, academyLandingController.publishAcademyLanding);
+router.post('/academies/:id/landing/reset',    adminAuthMiddleware, academyLandingController.resetAcademyLanding);
+router.post('/academies/:id/landing/preview',  adminAuthMiddleware, academyLandingController.createAcademyLandingPreview);
+router.delete('/academies/:id/landing/images/:slot', adminAuthMiddleware, academyLandingController.removeAcademyLandingImage);
+router.post('/academies/:id/landing/images/:slot', adminAuthMiddleware, (req, res, next) => {
+    academyLandingImageUpload(req, res, (err?: unknown) => {
+        if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+            res.status(413).json({ message: 'Image is too large — maximum 3 MB' });
+            return;
+        }
+        if (err) { next(err); return; }
+        academyLandingController.uploadAcademyLandingImage(req, res).catch(next);
+    });
+});
 router.post('/academies/:id/archive', adminAuthMiddleware, (req, res) => academiesController.setAcademyArchived(req, res, true));
 router.post('/academies/:id/restore', adminAuthMiddleware, (req, res) => academiesController.setAcademyArchived(req, res, false));
 

@@ -5,6 +5,7 @@ import { ACADEMY_SLUG_PATTERN, normalizeSlug } from '../../lib/slugRegistry';
 import { createFreePlanWorkspace, SlugUnavailableError } from '../workspaces/workspaces.service';
 import { listPlanCatalog, resolveCatalogScope } from '../../lib/planCatalog';
 import { findActiveAcademyBySlug } from './academies.service';
+import { getDraftLanding, getPublishedLanding, toPublicLanding, verifyPreviewToken } from './landing.service';
 
 const PUBLIC_CACHE_SECONDS = 30;
 
@@ -105,4 +106,28 @@ export async function getMyAcademyWorkspace(req: Request, res: Response) {
         select:  { id: true, slug: true, name: true },
     });
     res.json({ workspace });
+}
+
+/**
+ * Public: what the academy's landing page renders — the academy's theme plus its published landing config
+ * (an empty config when it never published one: the page then shows the FitForce defaults).
+ * `?preview=<token>` returns the DRAFT instead, for the Admin editor's live preview only; never cached.
+ */
+export async function getAcademyLanding(req: Request, res: Response) {
+    const slug = req.params.slug;
+    if (!isPlausibleSlug(slug)) return res.status(404).json({ error: 'Academy not found' });
+
+    const academy = await findActiveAcademyBySlug(slug);
+    if (!academy) return res.status(404).json({ error: 'Academy not found' });
+
+    const { id: _id, ...theme } = academy;
+    const isPreview = verifyPreviewToken(req.query.preview, academy.id);
+    const config = isPreview ? await getDraftLanding(academy.id) : await getPublishedLanding(academy.id);
+
+    res.set('Cache-Control', isPreview ? 'no-store' : `public, max-age=${PUBLIC_CACHE_SECONDS}`).json({
+        academy: theme,
+        landing: toPublicLanding(config),
+        customised: !!config,
+        preview: isPreview,
+    });
 }
