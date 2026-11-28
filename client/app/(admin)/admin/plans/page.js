@@ -28,7 +28,7 @@ function emptyVariation(isDefault = false) {
         id: null,
         max_clients: '', max_team_seats: '',
         price_monthly: '', currency: 'LE',
-        is_default: isDefault, is_active: true,
+        is_default: isDefault, is_active: true, is_public: true,
     };
 }
 
@@ -41,6 +41,7 @@ function variationFromServer(v) {
         currency:       v.currency ?? 'LE',
         is_default:     v.is_default ?? false,
         is_active:      v.is_active ?? true,
+        is_public:      v.is_public ?? true,
     };
 }
 
@@ -174,6 +175,7 @@ function PlanModal({ plan, onClose, onSaved, addons, capabilityOptions }) {
                     currency:       v.currency.trim() || 'LE',
                     is_default:     v.is_default,
                     is_active:      v.is_active,
+                    is_public:      v.is_public,
                 })),
                 addon_rules: form.addon_rules.map(r => ({
                     addon_id:  r.addon_id,
@@ -263,6 +265,10 @@ function PlanModal({ plan, onClose, onSaved, addons, capabilityOptions }) {
                                     <label className="flex items-center gap-1.5 text-xs text-foreground cursor-pointer">
                                         <input type="checkbox" checked={v.is_active} onChange={e => setVariation(i, 'is_active', e.target.checked)} className="rounded" />
                                         Active
+                                    </label>
+                                    <label className="flex items-center gap-1.5 text-xs text-foreground cursor-pointer" title="Hidden from the public pricing page. Only academies you assign it to (and workspaces already on it) can buy it.">
+                                        <input type="checkbox" checked={!v.is_public} onChange={e => setVariation(i, 'is_public', !e.target.checked)} className="rounded" />
+                                        Hidden (academies only)
                                     </label>
                                     <button
                                         type="button"

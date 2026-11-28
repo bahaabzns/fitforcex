@@ -13,6 +13,8 @@ import { TextField } from '@heroui/react/textfield';
 import { Input } from '@heroui/react/input';
 import AppModal, { ModalFooter } from '@/app/components/Modal';
 import { FieldLabel, FieldErrorText } from '@/app/components/Field';
+import AcademyPlansField from './_components/AcademyPlansField';
+import AcademyStatementsModal from './_components/AcademyStatementsModal';
 
 const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'localhost';
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -25,6 +27,12 @@ function academyUrl(slug) {
 
 function errorMessage(err, fallback) {
     return err.response?.data?.message || err.response?.data?.error || fallback;
+}
+
+/** "10% · lifetime", "10% · first 6 months" or "—" for an academy without commission. */
+function commissionSummary(academy) {
+    if (!academy.commissionPercent) return '—';
+    return `${academy.commissionPercent}% · ${academy.commissionMonths ? `first ${academy.commissionMonths} mo` : 'lifetime'}`;
 }
 
 function LogoSlot({ label, url, variant, academyId, onChanged, onError }) {
@@ -92,8 +100,23 @@ function AcademyModal({ academy, onClose, onSaved }) {
     const [name, setName] = useState(academy?.name ?? '');
     const [nameAr, setNameAr] = useState(academy?.name_ar ?? '');
     const [accent, setAccent] = useState(academy?.accent_color ?? '');
+    const [plansMode, setPlansMode] = useState(academy?.plansMode ?? 'public');
+    const [variationIds, setVariationIds] = useState([]);
+    const [commissionPercent, setCommissionPercent] = useState(academy ? String(academy.commissionPercent ?? 0) : '0');
+    // Empty = lifetime. Editable at any time.
+    const [commissionMonths, setCommissionMonths] = useState(academy?.commissionMonths ? String(academy.commissionMonths) : '');
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
+
+    // The list does not carry the assigned variations; load them when editing an existing academy.
+    useEffect(() => {
+        if (!academy) return undefined;
+        let cancelled = false;
+        api.get(`/api/admin/academies/${academy.id}`)
+            .then(res => { if (!cancelled) setVariationIds(res.data.variationIds ?? []); })
+            .catch(() => { if (!cancelled) setError('Could not load the assigned plans'); });
+        return () => { cancelled = true; };
+    }, [academy]);
 
     // After a logo change: reload this academy for the modal and the list behind it.
     async function refresh() {
@@ -105,12 +128,29 @@ function AcademyModal({ academy, onClose, onSaved }) {
     async function save() {
         if (!name.trim()) { setError('A name is required'); return; }
         if (accent && !HEX_COLOR.test(accent)) { setError('The accent colour must be a #RRGGBB value'); return; }
+        const percent = Number(commissionPercent === '' ? 0 : commissionPercent);
+        if (!Number.isFinite(percent) || percent < 0 || percent > 100 || Math.round(percent * 100) / 100 !== percent) {
+            setError('Commission must be between 0 and 100 (at most 2 decimals)');
+            return;
+        }
+        const months = commissionMonths.trim() === '' ? null : Number(commissionMonths);
+        if (months !== null && (!Number.isInteger(months) || months < 1)) {
+            setError('Commission months must be a whole number of at least 1 — leave it empty for lifetime');
+            return;
+        }
         setSaving(true);
         setError('');
         try {
-            const body = { name: name.trim(), name_ar: nameAr.trim() || null, accent_color: accent || null };
-            if (isNew) await api.post('/api/admin/academies', { ...body, slug: slug.trim() });
-            else await api.put(`/api/admin/academies/${current.id}`, body);
+            const body = {
+                name: name.trim(), name_ar: nameAr.trim() || null, accent_color: accent || null,
+                plans_mode: plansMode, commission_percent: percent, commission_months: months,
+            };
+            const saved = isNew
+                ? await api.post('/api/admin/academies', { ...body, slug: slug.trim() })
+                : await api.put(`/api/admin/academies/${current.id}`, body);
+            if (plansMode === 'custom') {
+                await api.put(`/api/admin/academies/${saved.data.id}/variations`, { variationIds });
+            }
             onSaved();
             onClose();
         } catch (err) {
@@ -183,6 +223,27 @@ function AcademyModal({ academy, onClose, onSaved }) {
                         </TextField>
                     </div>
                 </div>
+                <AcademyPlansField
+                    mode={plansMode} onModeChange={setPlansMode}
+                    variationIds={variationIds} onVariationIdsChange={setVariationIds}
+                />
+                <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1.5">
+                        <FieldLabel>Commission (% of what is collected)</FieldLabel>
+                        <TextField variant="secondary" fullWidth aria-label="Commission percent" value={commissionPercent} onChange={setCommissionPercent}>
+                            <Input type="text" inputMode="decimal" placeholder="0" />
+                        </TextField>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                        <FieldLabel>For the first … months</FieldLabel>
+                        <TextField variant="secondary" fullWidth aria-label="Commission months" value={commissionMonths} onChange={setCommissionMonths}>
+                            <Input type="text" inputMode="numeric" placeholder="Empty = lifetime" />
+                        </TextField>
+                    </div>
+                </div>
+                <p className="-mt-2 text-xs text-muted-foreground">
+                    Counted from the day a student joined through the academy. Changing the rate only affects payments collected afterwards.
+                </p>
                 {!isNew && (
                     <>
                         <LogoSlot label="Logo (light backgrounds)" variant="light" url={current.logoUrl} academyId={current.id} onChanged={refresh} onError={setError} />
@@ -210,6 +271,7 @@ export default function AdminAcademiesPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [editing, setEditing] = useState(undefined); // undefined = closed, null = new, object = edit
+    const [statementsFor, setStatementsFor] = useState(null);
 
     const load = useCallback(() => {
         api.get('/api/admin/academies')
@@ -235,10 +297,11 @@ export default function AdminAcademiesPage() {
             {error && <p className="text-sm text-red-500">{error}</p>}
 
             <div className="rounded-xl border border-border overflow-hidden">
-                <div className="grid grid-cols-[1.4fr_1.4fr_auto_auto_auto_auto] gap-4 px-4 py-2.5 bg-secondary/50 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                <div className="grid grid-cols-[1.3fr_1.3fr_auto_auto_auto_auto_auto] gap-4 px-4 py-2.5 bg-secondary/50 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                     <span>Academy</span>
                     <span>Address</span>
-                    <span>Accent</span>
+                    <span>Plans</span>
+                    <span>Commission</span>
                     <span className="text-center">Workspaces</span>
                     <span>Created</span>
                     <span />
@@ -254,9 +317,14 @@ export default function AdminAcademiesPage() {
                     academies.map((a, idx) => (
                         <div
                             key={a.id}
-                            className={`grid grid-cols-[1.4fr_1.4fr_auto_auto_auto_auto] gap-4 items-center px-4 py-3 ${idx > 0 ? 'border-t border-border' : ''}`}
+                            className={`grid grid-cols-[1.3fr_1.3fr_auto_auto_auto_auto_auto] gap-4 items-center px-4 py-3 ${idx > 0 ? 'border-t border-border' : ''}`}
                         >
                             <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                    className="size-3.5 shrink-0 rounded-full border border-border"
+                                    style={a.accent_color ? { backgroundColor: a.accent_color } : undefined}
+                                    title={a.accent_color ?? 'FitForce default'}
+                                />
                                 <span className="text-sm font-medium text-foreground truncate">{a.name}</span>
                                 {a.archived_at && <Chip size="sm" className="bg-orange-500/15 text-orange-700 shrink-0">archived</Chip>}
                             </div>
@@ -264,11 +332,10 @@ export default function AdminAcademiesPage() {
                                 <span className="truncate">{a.slug}.{ROOT_DOMAIN}</span>
                                 <ExternalLink size={12} className="shrink-0" />
                             </a>
-                            <span
-                                className="size-5 rounded-full border border-border"
-                                style={a.accent_color ? { backgroundColor: a.accent_color } : undefined}
-                                title={a.accent_color ?? 'FitForce default'}
-                            />
+                            <Chip size="sm" className={a.plansMode === 'custom' ? 'bg-purple-500/15 text-purple-700' : 'bg-secondary text-muted-foreground'}>
+                                {a.plansMode === 'custom' ? 'Own plans' : 'Public plans'}
+                            </Chip>
+                            <span className="text-sm text-foreground whitespace-nowrap">{commissionSummary(a)}</span>
                             <Link
                                 href={`/workspaces?academyId=${a.id}`}
                                 className="text-sm text-primary hover:underline text-center w-24"
@@ -276,7 +343,10 @@ export default function AdminAcademiesPage() {
                                 {a.workspaceCount}
                             </Link>
                             <span className="text-xs text-muted-foreground">{formatDate(a.created_at)}</span>
-                            <Button size="sm" variant="secondary" onClick={() => setEditing(a)}>Edit</Button>
+                            <div className="flex gap-2">
+                                <Button size="sm" variant="ghost" onClick={() => setStatementsFor(a)}>Statements</Button>
+                                <Button size="sm" variant="secondary" onClick={() => setEditing(a)}>Edit</Button>
+                            </div>
                         </div>
                     ))
                 )}
@@ -284,6 +354,9 @@ export default function AdminAcademiesPage() {
 
             {editing !== undefined && (
                 <AcademyModal academy={editing} onClose={() => setEditing(undefined)} onSaved={load} />
+            )}
+            {statementsFor && (
+                <AcademyStatementsModal academy={statementsFor} onClose={() => setStatementsFor(null)} />
             )}
         </div>
     );
