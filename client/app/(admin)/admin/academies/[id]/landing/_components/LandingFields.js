@@ -29,7 +29,7 @@ export function Panel({ title, hint, children }) {
 }
 
 /** One text, with the FitForce default shown as the placeholder: empty = use the default. */
-export function TextValue({ label, value, placeholder, onChange, rtl = false, multiline = false, max, flag }) {
+export function TextValue({ label, value, placeholder, onChange, rtl = false, multiline = false, max, flag, error }) {
     return (
         <div className="flex flex-col gap-1.5">
             <FieldLabel>{label}</FieldLabel>
@@ -38,7 +38,8 @@ export function TextValue({ label, value, placeholder, onChange, rtl = false, mu
                     ? <TextArea rows={3} dir={rtl ? 'rtl' : 'ltr'} placeholder={placeholder} maxLength={max} />
                     : <Input type="text" dir={rtl ? 'rtl' : 'ltr'} placeholder={placeholder} maxLength={max} />}
             </TextField>
-            {flag && <p className="text-xs text-amber-600">{flag}</p>}
+            {error && <p className="text-xs text-red-500">{error}</p>}
+            {flag && !error && <p className="text-xs text-amber-600">{flag}</p>}
         </div>
     );
 }

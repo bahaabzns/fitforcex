@@ -7,9 +7,10 @@ import api from '@/lib/axios';
 import { buildPortalUrlFromParts } from '@/lib/coachSlug';
 import { LANDING_SECTIONS_META, academyDefaultVisibility } from '@/lib/landingSections';
 import {
-    ARABIC_REQUIRED, fitforceFallbackKeys, missingArabic,
-    withContact, withDemoVideo, withSection, withSeo, withText, withTheme,
+    ARABIC_REQUIRED, missingArabic,
+    withContact, withDemoVideo, withSection, withSeo, withTheme,
 } from '@/lib/landingEditor';
+import { allTextProblems, buildTextGroups } from '@/lib/landingTexts';
 import en from '@/messages/en.json';
 import ar from '@/messages/ar.json';
 import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-react';
@@ -21,24 +22,17 @@ import { Input } from '@heroui/react/input';
 import { FieldLabel } from '@/app/components/Field';
 import LogoSlot from '../../_components/LogoSlot';
 import { ColorValue, ImageValue, Panel, TextValue, errorMessage } from './_components/LandingFields';
+import TextsEditor from './_components/TextsEditor';
 
 const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'localhost';
 const LOCALES = [{ code: 'en', label: 'English', rtl: false, lp: en.lp }, { code: 'ar', label: 'العربية', rtl: true, lp: ar.lp }];
-// The texts D1 edits. D2 replaces this list with every text on the page, generated from the messages.
-const HERO_TEXTS = [
-    { key: 'hero.title', label: 'Hero title', multiline: false },
-    { key: 'hero.highlight', label: 'Hero title, highlighted part', multiline: false },
-    { key: 'hero.subtitle', label: 'Hero subtitle', multiline: true },
-    { key: 'hero.cta', label: 'Hero button', multiline: false },
-    { key: 'cta.title', label: 'Closing call to action title', multiline: false },
-    { key: 'cta.subtitle', label: 'Closing call to action subtitle', multiline: true },
-];
 const CONTACT_KINDS = [
     { kind: 'whatsapp', label: 'WhatsApp number', placeholder: '201001234567 (with country code)' },
     { kind: 'url', label: 'Web link', placeholder: 'https://…' },
     { kind: 'email', label: 'E-mail', placeholder: 'hello@academy.com' },
 ];
 const DEFAULT_VISIBILITY = academyDefaultVisibility();
+const TEXT_GROUPS_BY_LOCALE = { en: buildTextGroups(en.lp), ar: buildTextGroups(ar.lp) };
 const MOBILE_PREVIEW_WIDTH = 390;
 
 const readDefault = (lp, key) => key.split('.').reduce((node, part) => node?.[part], lp);
@@ -61,6 +55,8 @@ export default function AcademyLandingEditorPage() {
     }, []);
     const dirty = server ? JSON.stringify(config) !== JSON.stringify(server.draftRaw) : false;
 
+    const textProblems = allTextProblems(TEXT_GROUPS_BY_LOCALE, config);
+
     const refreshPreview = useCallback(async (patch = {}) => {
         try {
             const { data } = await api.post(`/api/admin/academies/${id}/landing/preview`);
@@ -79,6 +75,7 @@ export default function AcademyLandingEditorPage() {
     /** Saves pending edits; true when there is nothing left unsaved. */
     const save = useCallback(async () => {
         if (!dirty) return true;
+        if (textProblems.length > 0) { setError('Fix the highlighted texts before saving'); return false; }
         setBusy(true);
         setError('');
         try {
@@ -92,7 +89,7 @@ export default function AcademyLandingEditorPage() {
         } finally {
             setBusy(false);
         }
-    }, [dirty, id, server, config, adopt, refreshPreview]);
+    }, [dirty, textProblems, id, server, config, adopt, refreshPreview]);
 
     async function publish() {
         if (!(await save())) return;
@@ -123,6 +120,7 @@ export default function AcademyLandingEditorPage() {
         }
     }
 
+    const reloadAcademy = useCallback(() => api.get(`/api/admin/academies/${id}`).then((res) => { setAcademy(res.data); refreshPreview(); }), [id, refreshPreview]);
     const afterImageChange = useCallback((state) => { adopt(state); refreshPreview(); }, [adopt, refreshPreview]);
     const edit = (change) => setConfig((current) => change(current));
 
@@ -158,8 +156,8 @@ export default function AcademyLandingEditorPage() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <Button variant="ghost" isDisabled={busy} onClick={reset}>Reset to defaults</Button>
-                    <Button variant="secondary" isDisabled={busy || !dirty} onClick={save}>Save draft</Button>
-                    <Button color="primary" isDisabled={busy || publishBlockers.length > 0} onClick={publish}>Publish</Button>
+                    <Button variant="secondary" isDisabled={busy || !dirty || textProblems.length > 0} onClick={save}>Save draft</Button>
+                    <Button color="primary" isDisabled={busy || textProblems.length > 0 || publishBlockers.length > 0} onClick={publish}>Publish</Button>
                 </div>
             </div>
 
@@ -171,6 +169,7 @@ export default function AcademyLandingEditorPage() {
                     <p className="mt-1 text-xs text-muted-foreground">{arabicMissing.length} of {ARABIC_REQUIRED.length} required Arabic texts missing.</p>
                 </div>
             )}
+            {textProblems.length > 0 && <p className="text-sm text-red-500">{textProblems.length} text{textProblems.length === 1 ? "" : "s"} break the plain-text rules (see the red messages in All texts). Saving is blocked until they are fixed.</p>}
             {problems.length > 0 && <ul className="list-disc ps-5 text-sm text-red-500">{problems.map((problem) => <li key={problem.code}>{problem.message}</li>)}</ul>}
 
             <div className="grid gap-6 xl:grid-cols-[minmax(0,560px)_minmax(0,1fr)]">
@@ -178,8 +177,9 @@ export default function AcademyLandingEditorPage() {
                     <Panel title="Look" hint="The page is dark. Pick an accent that is easy to read on it.">
                         <ColorValue label="Accent colour" value={config.theme?.accent} fallback="#2fa9ff" hint="Empty keeps the FitForce blue" onChange={(value) => edit((c) => withTheme(c, 'accent', value))} />
                         <ColorValue label="Background" value={config.theme?.background} fallback="#080d1a" hint="Empty keeps the FitForce dark navy" onChange={(value) => edit((c) => withTheme(c, 'background', value))} />
-                        <LogoSlot label="Logo (shown on the page's dark background)" variant="dark" url={academy.logoDarkUrl ?? academy.logoUrl} academyId={academy.id} onChanged={() => api.get(`/api/admin/academies/${id}`).then((res) => { setAcademy(res.data); refreshPreview(); })} onError={setError} />
-                        <p className="-mt-2 text-xs text-muted-foreground">The dark-background logo is used when set, otherwise the main logo (change either in Academies → Edit).</p>
+                        <LogoSlot label="Logo (light backgrounds)" variant="light" url={academy.logoUrl} academyId={academy.id} onChanged={reloadAcademy} onError={setError} />
+                        <LogoSlot label="Logo (dark backgrounds, optional)" variant="dark" url={academy.logoDarkUrl} academyId={academy.id} onChanged={reloadAcademy} onError={setError} />
+                        <p className="-mt-2 text-xs text-muted-foreground">This landing page is dark, so it uses the dark-background logo when there is one, otherwise the main logo. The same logos brand the academy&apos;s sign-up and coach pages.</p>
                         <ImageValue label="Hero image" hint="Replaces the dashboard screenshot and the phone. At least 1200×400, PNG/JPG/WebP, up to 3 MB." slot="hero" academyId={id} image={server.draft.images?.hero} beforeUpload={save} onUploaded={afterImageChange} onError={setError} />
                         <ImageValue label="Share image" hint="Shown when the link is shared. Cropped to 1200×630." slot="share" academyId={id} image={server.draft.images?.share} beforeUpload={save} onUploaded={afterImageChange} onError={setError} />
                     </Panel>
@@ -203,18 +203,12 @@ export default function AcademyLandingEditorPage() {
                         <TextValue label="Demo video (YouTube id, optional)" value={config.links?.demoVideoId} placeholder="No demo button" onChange={(value) => edit((c) => withDemoVideo(c, value))} />
                     </Panel>
 
+                    <TextsEditor config={config} onChange={edit} />
+
                     {LOCALES.map(({ code, label, rtl, lp }) => (
-                        <Panel key={code} title={`${label} texts`} hint="Leave a field empty to use the FitForce default shown in grey.">
-                            {HERO_TEXTS.map(({ key, label: fieldLabel, multiline }) => (
-                                <TextValue
-                                    key={key} label={fieldLabel} rtl={rtl} multiline={multiline} max={2000}
-                                    value={config.text?.[code]?.[key]} placeholder={readDefault(lp, key)}
-                                    flag={fitforceFallbackKeys({ [key]: readDefault(lp, key) }, config, code, [key]).length ? 'Using the FitForce default, which mentions FitForce.' : undefined}
-                                    onChange={(value) => edit((c) => withText(c, code, key, value))}
-                                />
-                            ))}
-                            <TextValue label="Search / share title" rtl={rtl} max={70} value={config.seo?.[code]?.title} placeholder={lp.meta.title} onChange={(value) => edit((c) => withSeo(c, code, 'title', value))} />
-                            <TextValue label="Search / share description" rtl={rtl} multiline max={200} value={config.seo?.[code]?.description} placeholder={lp.meta.description} onChange={(value) => edit((c) => withSeo(c, code, 'description', value))} />
+                        <Panel key={code} title={`${label}: search and share`} hint="Shown in search results and when the link is shared. Empty uses the FitForce default.">
+                            <TextValue label="Title" rtl={rtl} max={70} value={config.seo?.[code]?.title} placeholder={lp.meta.title} onChange={(value) => edit((c) => withSeo(c, code, 'title', value))} />
+                            <TextValue label="Description" rtl={rtl} multiline max={200} value={config.seo?.[code]?.description} placeholder={lp.meta.description} onChange={(value) => edit((c) => withSeo(c, code, 'description', value))} />
                         </Panel>
                     ))}
 

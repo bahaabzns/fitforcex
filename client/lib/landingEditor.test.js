@@ -44,3 +44,16 @@ describe('landing editor helpers', () => {
         expect(fitforceFallbackKeys(defaults, { text: { en: { a: 'Own' } } }, 'en', ['a', 'b'])).toEqual([]);
     });
 });
+
+describe('lists', () => {
+    test('a list override replaces the whole list; undefined restores the default', async () => {
+        const { withList } = await import('./landingEditor');
+        const custom = withList({}, 'en', 'faq.items', [{ q: 'Q', a: 'A' }]);
+        expect(custom).toEqual({ lists: { en: { 'faq.items': [{ q: 'Q', a: 'A' }] } } });
+        expect(withList(custom, 'en', 'faq.items', undefined)).toEqual({});
+    });
+    test('an empty list is kept: it means "no questions"', async () => {
+        const { withList } = await import('./landingEditor');
+        expect(withList({}, 'en', 'faq.items', [])).toEqual({ lists: { en: { 'faq.items': [] } } });
+    });
+});

@@ -62,3 +62,10 @@ export function missingArabic(config) {
 export function fitforceFallbackKeys(defaults, config, locale, keys) {
     return keys.filter((key) => !config.text?.[locale]?.[key] && /fit\s*force|فيت\s*فورس/i.test(String(defaults[key] ?? "")));
 }
+
+/** Replaces a whole list (FAQ, quick questions) for one language; `undefined` goes back to the FitForce default list. */
+export function withList(config, locale, key, list) {
+    const lists = { ...(config.lists?.[locale] ?? {}) };
+    if (list === undefined) delete lists[key]; else lists[key] = list;
+    return put(config, ["lists", locale], clean(lists));
+}
