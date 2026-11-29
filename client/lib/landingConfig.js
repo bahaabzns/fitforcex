@@ -62,6 +62,11 @@ export const LANDING_SHOTS = {
         toolFocus: { x: 50, y: 40, zoom: 1.1 } },
     swap: { kind: "phone", file: "{l}-swap", w: 1170, h: 2532, focus: { x: 50, y: 50, zoom: 1 },
         toolFocus: { x: 50, y: 56, zoom: 1.1 } },
+    // Not laid out by LpShotImage: the hero's dashboard frame and the two dialog pictures in "Bring your own content". Listed here
+    // so an academy's replacement (same id on the server) is known in one place.
+    dashboard: { kind: "browser", file: "{l}-dashboard", w: 2400, h: 1440, focus: { x: 50, y: 50, zoom: 1 } },
+    bringForms: { kind: "dialog", file: "{l}-bring-forms", w: 1008, h: 528, focus: { x: 50, y: 50, zoom: 1 } },
+    bringExercises: { kind: "dialog", file: "{l}-bring-exercises", w: 1008, h: 528, focus: { x: 50, y: 50, zoom: 1 } },
 };
 
 // Order matters: matches `lp.day.steps` and `lp.phones.screens` in the messages.

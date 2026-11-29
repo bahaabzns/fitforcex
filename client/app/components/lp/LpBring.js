@@ -1,5 +1,6 @@
 import { useLocale, useTranslations } from "next-intl";
 import { assetUrl } from "@/lib/landingConfig";
+import useShotOverride from "./useShotOverride";
 import { FileInput, CirclePlay } from "lucide-react";
 
 const ITEMS = [
@@ -10,6 +11,8 @@ const ITEMS = [
 export default function LpBring() {
     const t = useTranslations("lp.bring");
     const locale = useLocale();
+    // An academy's own screenshots of these two dialogs, keyed like ITEMS.
+    const overrides = { forms: useShotOverride("bringForms"), exercises: useShotOverride("bringExercises") };
 
     return (
         <section className="lp-section">
@@ -24,8 +27,8 @@ export default function LpBring() {
                             <div className="lp-bring__shot">
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
                                 <img
-                                    src={assetUrl(`/lp/${locale}-bring-${key}.webp`)}
-                                    srcSet={`${assetUrl(`/lp/${locale}-bring-${key}-m.webp`)} 560w, ${assetUrl(`/lp/${locale}-bring-${key}.webp`)} 1008w`}
+                                    src={overrides[key]?.src ?? assetUrl(`/lp/${locale}-bring-${key}.webp`)}
+                                    srcSet={overrides[key] ? undefined : `${assetUrl(`/lp/${locale}-bring-${key}-m.webp`)} 560w, ${assetUrl(`/lp/${locale}-bring-${key}.webp`)} 1008w`}
                                     sizes="(min-width: 720px) 480px, 100vw"
                                     alt={t(`${key}.title`)}
                                     loading="lazy"

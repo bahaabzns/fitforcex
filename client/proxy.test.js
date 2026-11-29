@@ -75,6 +75,29 @@ describe('proxy — academy hosts', () => {
         expect((await proxy(forged)).headers.get('x-middleware-request-x-academy-slug')).toBe('epf');
     });
 
+    test('/favicon.ico only changes behaviour on an academy host; every other host passes straight through', async () => {
+        vi.stubGlobal('fetch', mockAcademyLookup({ epf: 200 }));
+        const proxy = await loadProxy({ academiesEnabled: true });
+
+        for (const host of ['lvh.me', 'my.lvh.me', 'admin.lvh.me', 'pola.lvh.me', 'unknown.lvh.me']) {
+            expect(isPassThrough(await proxy(requestTo(host, '/favicon.ico'))), host).toBe(true);
+        }
+    });
+
+    test('the proxy is matched on /favicon.ico (otherwise the academy icon route is never reached)', async () => {
+        vi.resetModules();
+        vi.stubEnv('NEXT_PUBLIC_ROOT_DOMAIN', 'lvh.me');
+        const { config } = await import('./proxy.js');
+        expect(config.matcher).toContain('/favicon.ico');
+    });
+
+    test('the academy host serves its own /favicon.ico instead of redirecting it to the marketing site', async () => {
+        vi.stubGlobal('fetch', mockAcademyLookup({ epf: 200 }));
+        const proxy = await loadProxy({ academiesEnabled: true });
+
+        expect(rewriteTarget(await proxy(requestTo('epf.lvh.me', '/favicon.ico')))).toContain('/academy/epf/favicon.ico');
+    });
+
     test('an academy host sends everything else (portal, dashboard, admin…) to the marketing site', async () => {
         vi.stubGlobal('fetch', mockAcademyLookup({ epf: 200 }));
         const proxy = await loadProxy({ academiesEnabled: true });

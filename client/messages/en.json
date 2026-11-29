@@ -3705,6 +3705,7 @@
       "notIncluded": "Not included",
       "loadError": "We could not load pricing right now.",
       "retry": "Try again",
+      "talkContact": "Talk to us",
       "talk": "Talk to us on WhatsApp",
       "free": "Just trying it? Start free with up to 3 clients.",
       "enterprise": "Need more than this? Talk to us.",
@@ -3762,6 +3763,7 @@
       "title": "Ready to take WhatsApp out of your workflow?",
       "subtitle": "Set up your workspace and send your first plan from FitForce.",
       "start": "Start free",
+      "contactUs": "Contact us",
       "whatsapp": "Chat on WhatsApp"
     },
     "footer": {
@@ -3775,6 +3777,7 @@
     },
     "bar": {
       "start": "Start free",
+      "contactUs": "Contact us",
       "whatsapp": "WhatsApp"
     },
     "phones": {

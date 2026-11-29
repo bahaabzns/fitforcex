@@ -33,6 +33,8 @@ export const DEFAULT_LANDING_CONTENT = {
     // `chat` = the quick-questions popover (WhatsApp only); otherwise the floating button is a plain link.
     contact: {
         enabled: true,
+        // 'whatsapp' | 'url' | 'email': decides the icon, colour and label of every contact button.
+        kind: 'whatsapp',
         chat: true,
         url: WHATSAPP_URL,
         hrefForText: whatsappLink,
@@ -40,6 +42,9 @@ export const DEFAULT_LANDING_CONTENT = {
 
     // Hero artwork: null keeps the product screenshots; { src, alt } replaces them with one image.
     heroImage: null,
+
+    // Per-screen replacements for the product screenshots: { [shotId]: { [locale]: { src, small } } }. Empty = FitForce's own.
+    shots: {},
 
     // YouTube id of the demo video, or null to drop the "Watch the demo" button.
     demoVideoId: DEMO_VIDEO_ID,

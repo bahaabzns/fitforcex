@@ -319,6 +319,7 @@
   border: 0; cursor: pointer;
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
+.lp-wa-float.lp-wa-float--neutral, .lp-wa-float.lp-wa-float--neutral:hover { background: var(--lp-blue); color: var(--lp-on-blue); box-shadow: 0 8px 28px -6px rgb(var(--lp-blue-rgb) / 0.5); }
 .lp-wa-float:hover { transform: scale(1.06); box-shadow: 0 12px 38px rgba(37, 211, 102, 0.55); }
 @media (min-width: 768px) { .lp-wa-float { display: inline-flex; } }
 .lp-bar {

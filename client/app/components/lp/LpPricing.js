@@ -224,7 +224,7 @@ export default function LpPricing() {
                         <p>{t("loadError")}</p>
                         <div className="lp-cta__actions">
                             <button type="button" className="lp-btn lp-btn--primary" onClick={retry}>{t("retry")}</button>
-                            {contact.enabled && <a href={contact.url} target="_blank" rel="noopener noreferrer" className="lp-btn lp-btn--wa">{t("talk")}</a>}
+                            {contact.enabled && <a href={contact.url} target="_blank" rel="noopener noreferrer" className={`lp-btn ${contact.kind === "whatsapp" ? "lp-btn--wa" : "lp-btn--glass"}`}>{contact.kind === "whatsapp" ? t("talk") : t("talkContact")}</a>}
                         </div>
                     </div>
                 )}

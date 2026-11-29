@@ -11,7 +11,7 @@ const ACADEMY_LOOKUP_TTL_MS = 60_000;
 const ACADEMY_LOOKUP_TIMEOUT_MS = 1500;
 const ACADEMY_LOOKUP_MAX_ENTRIES = 2000;
 // First path segments an academy host serves (the pre-login pages, and the plans/renewal page). Anything else goes to the marketing site.
-const ACADEMY_PATHS = new Set(['', 'login', 'register', 'forgot-password', 'reset-password', 'check-mail', 'plans']);
+const ACADEMY_PATHS = new Set(['', 'login', 'register', 'forgot-password', 'reset-password', 'check-mail', 'plans', 'favicon.ico']);
 
 // Subdomains that are NOT coach slugs — route normally
 const RESERVED = new Set(['my', 'admin', 'www', 'api', 'mail', 'smtp']);
@@ -93,6 +93,15 @@ export async function proxy(request) {
 
     const { pathname } = request.nextUrl;
 
+    // /favicon.ico reaches this proxy on purpose (see `config`): an academy host serves its own icon there. Every other host
+    // (root, my., admin., workspace portals, unknown) goes straight on to the static file exactly as before.
+    if (pathname === '/favicon.ico') {
+        if (ACADEMIES_ENABLED && subdomain && !RESERVED.has(subdomain) && await isAcademySubdomain(subdomain)) {
+            return routeAcademyRequest(request, subdomain, pathname);
+        }
+        return NextResponse.next();
+    }
+
     // Root domain (fitforce.app) — marketing + auth paths stay here;
     // workspace routes (/{slug}/...) redirect to my.ROOT_DOMAIN
     if (!subdomain) {
@@ -171,5 +180,6 @@ export const config = {
     // Run on all paths except Next.js internals and static files. The trailing
     // `.*\\.[\\w]+$` also skips public/ assets (e.g. /ff_logo_main.svg) so the
     // coach-slug rewrite below doesn't turn them into /portal/{slug}/... 404s.
-    matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.[\\w]+$).*)'],
+    // /favicon.ico is its own entry (entries are OR'd) so the exclusion below does not hide it from the academy-host rule.
+    matcher: ['/favicon.ico', '/((?!_next/static|_next/image|favicon.ico|.*\\.[\\w]+$).*)'],
 };

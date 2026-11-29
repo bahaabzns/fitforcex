@@ -3,9 +3,18 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Mail, MessageCircle, X } from "lucide-react";
 import { useLandingContent } from "@/app/contexts/landing";
 import LpBrandLogo from "./LpBrandLogo";
+
+// Icon, colour and label of a contact button follow the kind of contact channel (WhatsApp keeps its own look).
+function ContactIcon({ kind, size }) {
+    if (kind === "email") return <Mail width={size} height={size} aria-hidden="true" />;
+    if (kind === "url") return <MessageCircle width={size} height={size} aria-hidden="true" />;
+    return <WhatsAppIcon width={size} height={size} />;
+}
+
+const contactButtonClass = (kind) => (kind === "whatsapp" ? "lp-btn--wa" : "lp-btn--glass");
 
 function WhatsAppIcon(props) {
     return (
@@ -31,9 +40,9 @@ export function LpFinalCta({ dashboardUrl }) {
                             {dashboardUrl ? tNav("dashboard") : t("start")}
                         </Link>
                         {contact.enabled && (
-                            <a href={contact.url} target="_blank" rel="noopener noreferrer" className="lp-btn lp-btn--wa lp-btn--lg">
-                                <WhatsAppIcon width={20} height={20} />
-                                {t("whatsapp")}
+                            <a href={contact.url} target="_blank" rel="noopener noreferrer" className={`lp-btn ${contactButtonClass(contact.kind)} lp-btn--lg`}>
+                                <ContactIcon kind={contact.kind} size={20} />
+                                {contact.kind === "whatsapp" ? t("whatsapp") : t("contactUs")}
                             </a>
                         )}
                     </div>
@@ -159,16 +168,16 @@ export function LpFloating({ dashboardUrl }) {
     if (!contact.chat) {
         return (
             <>
-                <a href={contact.url} target="_blank" rel="noopener noreferrer" className="lp-wa-float" aria-label={t("whatsapp")}>
-                    <WhatsAppIcon width={26} height={26} />
+                <a href={contact.url} target="_blank" rel="noopener noreferrer" className={`lp-wa-float ${contact.kind === "whatsapp" ? "" : "lp-wa-float--neutral"}`} aria-label={contact.kind === "whatsapp" ? t("whatsapp") : t("contactUs")}>
+                    <ContactIcon kind={contact.kind} size={26} />
                 </a>
                 <div className={`lp-bar ${showBar ? "is-visible" : ""}`}>
                     <Link href={dashboardUrl || "/register"} className="lp-btn lp-btn--primary">
                         {dashboardUrl ? tNav("dashboard") : t("start")}
                     </Link>
-                    <a href={contact.url} target="_blank" rel="noopener noreferrer" className="lp-btn lp-btn--wa">
-                        <WhatsAppIcon width={20} height={20} />
-                        {t("whatsapp")}
+                    <a href={contact.url} target="_blank" rel="noopener noreferrer" className={`lp-btn ${contactButtonClass(contact.kind)}`}>
+                        <ContactIcon kind={contact.kind} size={20} />
+                        {contact.kind === "whatsapp" ? t("whatsapp") : t("contactUs")}
                     </a>
                 </div>
             </>

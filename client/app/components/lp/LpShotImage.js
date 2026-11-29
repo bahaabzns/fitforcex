@@ -1,5 +1,6 @@
 import { useLocale } from "next-intl";
 import { LANDING_SHOTS, shotSrc } from "@/lib/landingConfig";
+import { useLandingContent } from "@/app/contexts/landing";
 
 // One screenshot, zoomed into the important part. The image layer always covers its frame, so
 // the zoom point stays right at any frame shape. Plain and static: no markers, cards or overlays.
@@ -7,10 +8,13 @@ import { LANDING_SHOTS, shotSrc } from "@/lib/landingConfig";
 export default function LpShotImage({ shotId, alt }) {
     const shot = LANDING_SHOTS[shotId];
     const locale = useLocale();
+    const { shots } = useLandingContent();
+    // An academy's own screenshot of this screen (same shape and size as the FitForce one), if it has one for this language.
+    const custom = shots[shotId]?.[locale];
     // Arabic screens are mirrored, so the focus point flips too.
     const focusX = locale === "ar" && shot.mirror !== false ? 100 - shot.focus.x : shot.focus.x;
-    const full = shotSrc(shot, locale);
-    const small = shot.kind === "browser" ? full.replace(".webp", "-m.webp") : null;
+    const full = custom?.src ?? shotSrc(shot, locale);
+    const small = custom ? (custom.small ?? null) : shot.kind === "browser" ? full.replace(".webp", "-m.webp") : null;
 
     return (
         <div className="lp-zoom">

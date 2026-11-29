@@ -7,6 +7,7 @@ import { Play } from "lucide-react";
 import { assetUrl } from "@/lib/landingConfig";
 import { useLandingContent } from "@/app/contexts/landing";
 import LpShot from "./LpShot";
+import useShotOverride from "./useShotOverride";
 import { LpPhoneFrame } from "./LpFrames";
 import LpShotImage from "./LpShotImage";
 import LpDemoModal from "./LpDemoModal";
@@ -16,6 +17,7 @@ export default function LpHero({ dashboardUrl }) {
     const tNav = useTranslations("lp.nav");
     const locale = useLocale();
     const { heroImage, demoVideoId } = useLandingContent();
+    const dashboardShot = useShotOverride("dashboard");
     const [demoOpen, setDemoOpen] = useState(false);
     const stageRef = useRef(null);
 
@@ -78,7 +80,7 @@ export default function LpHero({ dashboardUrl }) {
                             <div className="lp-epic">
                                 <span className="lp-epic__beam" aria-hidden="true" />
                                 <div className="lp-epic__tilt">
-                                    <LpShot src={assetUrl(`/lp/${locale}-dashboard.webp`)} alt={t("imageAlt")} sizes="(min-width: 1200px) 1240px, 100vw" priority />
+                                    <LpShot src={dashboardShot?.src ?? assetUrl(`/lp/${locale}-dashboard.webp`)} alt={t("imageAlt")} sizes="(min-width: 1200px) 1240px, 100vw" priority />
                                 </div>
                                 <div className="lp-epic__phone" aria-hidden="true">
                                     <LpPhoneFrame>

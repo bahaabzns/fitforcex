@@ -30,10 +30,11 @@ export const fetchAcademyLanding = cache(async (slug, preview) => {
     const data = await readJson(`/api/academies/${encodeURIComponent(slug)}/landing${query}`, { preview, revalidate: REVALIDATE_SECONDS });
     if (!data) return null;
     const images = Object.fromEntries(Object.entries(data.landing.images ?? {}).map(([slot, image]) => [slot, { ...image, url: absolute(image.url) }]));
+    const shots = Object.fromEntries(Object.entries(data.landing.shots ?? {}).map(([shotId, perLocale]) => [shotId, Object.fromEntries(Object.entries(perLocale).map(([locale, shot]) => [locale, { ...shot, url: absolute(shot.url), ...(shot.smallUrl ? { smallUrl: absolute(shot.smallUrl) } : {}) }]))]));
     return {
         ...data,
         academy: { ...data.academy, logoUrl: absolute(data.academy.logoUrl), logoDarkUrl: absolute(data.academy.logoDarkUrl) },
-        landing: { ...data.landing, ...(Object.keys(images).length ? { images } : {}) },
+        landing: { ...data.landing, ...(Object.keys(images).length ? { images } : {}), ...(Object.keys(shots).length ? { shots } : {}) },
     };
 });
 
