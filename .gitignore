@@ -17,3 +17,6 @@ build/
 # Local-only reference project (old landing page kept for comparison) —
 # includes its own node_modules/.next build cache and dev TLS certs, never commit.
 /reference/
+
+# Locally stored branding / landing images (dev + tests write here when S3 is not configured) — never commit.
+server/uploads/branding/
