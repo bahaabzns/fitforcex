@@ -82,7 +82,8 @@ partner's saved text is keyed by message path (`hero.title`, `day.steps.2.title`
   `server/src/lib/landingPlaceholders.json`; a test fails if it is stale). ICU plurals are not editable: lock the key in
   `LOCKED_KEYS` (`lib/landingTexts.js`) and `LOCKED_TEXT_KEYS` (server).
 - **Contact buttons** must go through `useLandingContent().contact` and disappear when `contact.enabled` is false. A partner
-  page never shows FitForce's WhatsApp number.
+  page never shows FitForce's WhatsApp number. Their icon, colour and label follow `contact.kind` (`whatsapp` keeps the green
+  WhatsApp look; `url` and `email` get a neutral "Contact us" button): use `ContactIcon` / `contactButtonClass` in `LpCta.js`.
 
 ## Where the partner page lives
 
