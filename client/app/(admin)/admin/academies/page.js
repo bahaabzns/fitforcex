@@ -5,7 +5,7 @@ import Link from 'next/link';
 import api from '@/lib/axios';
 import { buildPortalUrlFromParts } from '@/lib/coachSlug';
 import { useDateFormatter } from '@/utils/useDateFormatter';
-import { Plus, Upload, Trash2, ExternalLink } from 'lucide-react';
+import { Plus, ExternalLink } from 'lucide-react';
 import { Skeleton } from '@heroui/react/skeleton';
 import { Button } from '@heroui/react/button';
 import { Chip } from '@heroui/react/chip';
@@ -13,6 +13,7 @@ import { TextField } from '@heroui/react/textfield';
 import { Input } from '@heroui/react/input';
 import AppModal, { ModalFooter } from '@/app/components/Modal';
 import { FieldLabel, FieldErrorText } from '@/app/components/Field';
+import LogoSlot from './_components/LogoSlot';
 import AcademyPlansField from './_components/AcademyPlansField';
 import AcademyStatementsModal from './_components/AcademyStatementsModal';
 
@@ -33,64 +34,6 @@ function errorMessage(err, fallback) {
 function commissionSummary(academy) {
     if (!academy.commissionPercent) return '—';
     return `${academy.commissionPercent}% · ${academy.commissionMonths ? `first ${academy.commissionMonths} mo` : 'lifetime'}`;
-}
-
-function LogoSlot({ label, url, variant, academyId, onChanged, onError }) {
-    const [busy, setBusy] = useState(false);
-
-    async function upload(event) {
-        const file = event.target.files?.[0];
-        event.target.value = '';
-        if (!file) return;
-        setBusy(true);
-        onError('');
-        try {
-            const form = new FormData();
-            form.append('file', file);
-            await api.post(`/api/admin/academies/${academyId}/logo?variant=${variant}`, form);
-            onChanged();
-        } catch (err) {
-            onError(errorMessage(err, 'Could not upload the logo'));
-        } finally {
-            setBusy(false);
-        }
-    }
-
-    async function clear() {
-        setBusy(true);
-        onError('');
-        try {
-            await api.delete(`/api/admin/academies/${academyId}/logo?variant=${variant}`);
-            onChanged();
-        } catch (err) {
-            onError(errorMessage(err, 'Could not clear the logo'));
-        } finally {
-            setBusy(false);
-        }
-    }
-
-    return (
-        <div className="flex flex-col gap-1.5">
-            <FieldLabel>{label}</FieldLabel>
-            <div className={`flex items-center gap-3 rounded-lg border border-border p-3 ${variant === 'dark' ? 'bg-zinc-900' : 'bg-white'}`}>
-                {url
-                    // eslint-disable-next-line @next/next/no-img-element -- admin-uploaded, already re-encoded server-side
-                    ? <img src={url} alt={label} className="h-10 max-w-[160px] object-contain" />
-                    : <span className="text-xs text-zinc-500">No logo</span>}
-                <div className="ms-auto flex gap-2">
-                    <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground ${busy ? 'pointer-events-none opacity-50' : ''}`}>
-                        <Upload size={13} /> {url ? 'Replace' : 'Upload'}
-                        <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={upload} />
-                    </label>
-                    {url && (
-                        <Button size="sm" variant="ghost" isDisabled={busy} onClick={clear} aria-label={`Clear ${label}`}>
-                            <Trash2 size={13} />
-                        </Button>
-                    )}
-                </div>
-            </div>
-        </div>
-    );
 }
 
 function AcademyModal({ academy, onClose, onSaved }) {
@@ -344,6 +287,7 @@ export default function AdminAcademiesPage() {
                             </Link>
                             <span className="text-xs text-muted-foreground">{formatDate(a.created_at)}</span>
                             <div className="flex gap-2">
+                                <Link href={`/academies/${a.id}/landing`} className="inline-flex items-center rounded-lg px-2.5 py-1.5 text-sm text-foreground hover:bg-secondary">Landing</Link>
                                 <Button size="sm" variant="ghost" onClick={() => setStatementsFor(a)}>Statements</Button>
                                 <Button size="sm" variant="secondary" onClick={() => setEditing(a)}>Edit</Button>
                             </div>

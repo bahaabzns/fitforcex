@@ -72,6 +72,9 @@ function routeAcademyRequest(request, slug, pathname) {
     // verified host, so a visitor's own header is overwritten.
     const forwardedHeaders = new Headers(request.headers);
     forwardedHeaders.set(ACADEMY_SLUG_HEADER, slug);
+    // ?lang=en|ar shows the page in that language (the Admin landing preview uses it); next-intl reads this header.
+    const requestedLang = request.nextUrl.searchParams.get('lang');
+    if (requestedLang === 'en' || requestedLang === 'ar') forwardedHeaders.set('x-next-intl-locale', requestedLang);
     return NextResponse.rewrite(url, { request: { headers: forwardedHeaders } });
 }
 
