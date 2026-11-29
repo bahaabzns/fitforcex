@@ -55,3 +55,18 @@ export const academyApiUrls = (slug) => ({
     plansUrl: `${API_URL}/api/academies/${encodeURIComponent(slug)}/plans`,
     discountsUrl: `${API_URL}/api/plans/billing-discounts`,
 });
+
+const ICON_REVALIDATE_SECONDS = 300;
+
+/** The academy's favicon (PNG bytes), or null when it has none or it cannot be fetched: a missing tab icon is never an error. */
+export async function fetchAcademyFavicon(slug) {
+    const data = await fetchAcademyLanding(slug);
+    const url = data?.landing.images?.favicon?.url;
+    if (!url) return null;
+    try {
+        const response = await fetch(url, { next: { revalidate: ICON_REVALIDATE_SECONDS } });
+        return response.ok ? await response.arrayBuffer() : null;
+    } catch {
+        return null;
+    }
+}

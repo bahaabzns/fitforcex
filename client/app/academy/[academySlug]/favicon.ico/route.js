@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fetchAcademyLanding } from "@/lib/academyLandingServer";
+import { fetchAcademyFavicon } from "../../../../lib/academyLandingServer";
 
 const ICON_CACHE_SECONDS = 300;
 
@@ -7,20 +7,9 @@ const ICON_CACHE_SECONDS = 300;
 // academy's own icon, so no FitForce icon can be picked by mistake. Without one it falls back to FitForce's icon on the root domain.
 export async function GET(request, { params }) {
     const { academySlug } = await params;
-    const data = await fetchAcademyLanding(academySlug);
-    const iconUrl = data?.landing.images?.favicon?.url;
-
-    if (iconUrl) {
-        try {
-            const response = await fetch(iconUrl, { next: { revalidate: ICON_CACHE_SECONDS } });
-            if (response.ok) {
-                return new Response(await response.arrayBuffer(), {
-                    headers: { "Content-Type": "image/png", "Cache-Control": `public, max-age=${ICON_CACHE_SECONDS}` },
-                });
-            }
-        } catch {
-            // fall through to FitForce's icon: a missing tab icon is not worth an error
-        }
+    const icon = await fetchAcademyFavicon(academySlug);
+    if (icon) {
+        return new Response(icon, { headers: { "Content-Type": "image/png", "Cache-Control": `public, max-age=${ICON_CACHE_SECONDS}` } });
     }
 
     const root = process.env.NEXT_PUBLIC_ROOT_DOMAIN;
