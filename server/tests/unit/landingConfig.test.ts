@@ -38,16 +38,20 @@ describe('plain text', () => {
         expect(plainTextProblem('x'.repeat(11), 10)).toMatch(/too long/);
         expect(plainTextProblem(5, 10)).toMatch(/text/);
     });
-    test('footer.rights may keep {year} and nothing else', () => {
+    test('a text must keep its own placeholders and may add no other braces', () => {
         expect(plainTextProblem('© {year} Academy', 100, 'footer.rights')).toBeNull();
-        expect(plainTextProblem('© {name}', 100, 'footer.rights')).not.toBeNull();
-        expect(plainTextProblem('© {year}', 100, 'hero.title')).not.toBeNull();
+        expect(plainTextProblem('© Academy', 100, 'footer.rights')).toMatch(/must keep {year}/);
+        expect(plainTextProblem('© {name}', 100, 'footer.rights')).toMatch(/unknown placeholder/);
+        expect(plainTextProblem('© {year} {', 100, 'footer.rights')).toMatch(/except {year}/);
+        expect(plainTextProblem('© {year}', 100, 'hero.title')).toMatch(/unknown placeholder/);
+        expect(plainTextProblem('Up to {count} clients', 100, 'pricing.upTo')).toBeNull();
+        expect(plainTextProblem('Billed {amount}', 100, 'pricing.billedEvery')).toMatch(/must keep {months}/);
     });
 });
 
 describe('text keys', () => {
     test.each(['hero.title', 'faq.title', 'footer.rights', 'cta.title'])('allows %s', key => expect(textKeyProblem(key)).toBeNull());
-    test.each(['coaches.title', 'phones.x', '__proto__', 'hero..title', 'pricing.upTo', 'faq.items', 'faq.items.0.q', 'wa.questions.1', 'hero.title<'])('rejects %s', key => {
+    test.each(['coaches.title', 'phones.x', '__proto__', 'hero..title', 'pricing.seats', 'faq.items', 'faq.items.0.q', 'wa.questions.1', 'hero.title<'])('rejects %s', key => {
         expect(textKeyProblem(key)).not.toBeNull();
     });
 });
@@ -140,7 +144,7 @@ describe('validateLandingConfig', () => {
 
     describe('text', () => {
         test('rejects locked, list and unknown keys', () => {
-            expect(errors({ text: { en: { 'pricing.upTo': 'x' } } })).toHaveLength(1);
+            expect(errors({ text: { en: { 'pricing.seats': 'x' } } })).toHaveLength(1);
             expect(errors({ text: { en: { 'faq.items': 'x' } } })).toHaveLength(1);
             expect(errors({ text: { en: { 'coaches.title': 'x' } } })).toHaveLength(1);
         });
@@ -192,5 +196,23 @@ describe('referencedImageKeys', () => {
     test('lists every image key, tolerates empty', () => {
         expect(referencedImageKeys(null)).toEqual([]);
         expect(referencedImageKeys({ images: { hero: { key: 'a', width: 1, height: 1 }, share: { key: 'b', width: 1, height: 1 } } })).toEqual(['a', 'b']);
+    });
+});
+
+describe('placeholder map', () => {
+    test('landingPlaceholders.json matches the placeholders in the client default messages', () => {
+        const messages = JSON.parse(readFileSync(join(__dirname, '../../../client/messages/en.json'), 'utf8')).lp;
+        const found: Record<string, string[]> = {};
+        const walk = (node: unknown, path: string[]) => {
+            if (typeof node === 'string') {
+                const names = [...new Set([...node.matchAll(/{([A-Za-z0-9_]+)}/g)].map(match => match[1]))].sort();
+                if (names.length) found[path.join('.')] = names;
+            } else if (node && typeof node === 'object') {
+                Object.entries(node).forEach(([name, child]) => walk(child, [...path, name]));
+            }
+        };
+        walk(messages, []);
+        const committed = JSON.parse(readFileSync(join(__dirname, '../../src/lib/landingPlaceholders.json'), 'utf8'));
+        expect(committed).toEqual(found);
     });
 });

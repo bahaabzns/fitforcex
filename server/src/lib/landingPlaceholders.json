@@ -1,0 +1,19 @@
+{
+  "footer.rights": [
+    "year"
+  ],
+  "phones.progress": [
+    "done",
+    "total"
+  ],
+  "pricing.billedEvery": [
+    "amount",
+    "months"
+  ],
+  "pricing.saveChip": [
+    "percent"
+  ],
+  "pricing.upTo": [
+    "count"
+  ]
+}

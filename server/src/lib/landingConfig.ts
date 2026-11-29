@@ -1,4 +1,5 @@
 import { contrastRatio, isHexColor } from '../modules/branding/branding.service';
+import placeholders from './landingPlaceholders.json';
 
 /**
  * The content config of an academy's landing page, and the one place that decides what is allowed in it.
@@ -66,12 +67,13 @@ export const landingImageFolder = (organizationId: string) => `org-${organizatio
 // Which top-level `lp.*` groups an academy may re-word. SEO has its own field; `phones` / `coaches` / `demo` / `ui`
 // belong to sections or labels academies do not get.
 const EDITABLE_TEXT_GROUPS = new Set(['nav', 'hero', 'problem', 'day', 'bring', 'pricing', 'faq', 'cta', 'footer', 'bar', 'wa']);
-// These default messages are ICU templates the page fills in itself; replacing them would break the cards.
-const LOCKED_TEXT_KEYS = new Set(['pricing.upTo', 'pricing.seats', 'pricing.billedEvery', 'pricing.saveChip']);
+// An ICU plural the plan cards fill in themselves; re-wording it could break the card, so it stays locked.
+const LOCKED_TEXT_KEYS = new Set(['pricing.seats']);
 // Lists of free length are edited as whole lists (see `lists`), never by index.
 const LIST_KEYS = ['faq.items', 'wa.questions'] as const;
-// The only ICU placeholder an academy may keep in its own wording, and where.
-const ALLOWED_PLACEHOLDERS: Record<string, readonly string[]> = { 'footer.rights': ['year'] };
+// The `{placeholders}` each default text uses (generated from client/messages/en.json by
+// client/scripts/generate-landing-placeholders.mjs). An academy's wording must keep exactly these and add no other braces.
+const DEFAULT_PLACEHOLDERS: Record<string, readonly string[]> = placeholders;
 
 const KEY_PATTERN = /^[A-Za-z0-9]+(\.[A-Za-z0-9]+)*$/;
 // Control characters (newline and tab excluded) and bidirectional overrides: the latter can make text read
@@ -87,13 +89,16 @@ export function plainTextProblem(value: unknown, max: number, key = ''): string 
     if (text.length > max) return `is too long (max ${max} characters)`;
     if (FORBIDDEN_CHARS.test(text)) return 'contains characters that are not allowed';
     if (/[<>]/.test(text)) return 'cannot contain < or > (plain text only, no HTML)';
-    const allowed = ALLOWED_PLACEHOLDERS[key] ?? [];
-    const withoutPlaceholders = allowed.reduce((rest, name) => rest.split(`{${name}}`).join(''), text);
-    if (/[{}]/.test(withoutPlaceholders)) {
-        return allowed.length
-            ? `cannot contain { or } except ${allowed.map(name => `{${name}}`).join(', ')}`
-            : 'cannot contain { or } (plain text only)';
+    const allowed = DEFAULT_PLACEHOLDERS[key] ?? [];
+    const names = allowed.map(name => `{${name}}`).join(', ');
+    const used = [...text.matchAll(/\{([A-Za-z0-9_]+)\}/g)].map(match => match[1]);
+    if (/[{}]/.test(text.replace(/\{([A-Za-z0-9_]+)\}/g, ''))) {
+        return allowed.length ? `cannot contain { or } except ${names}` : 'cannot contain { or } (plain text only)';
     }
+    const unknown = used.find(name => !allowed.includes(name));
+    if (unknown) return `has an unknown placeholder {${unknown}}${allowed.length ? ` (allowed: ${names})` : ' (plain text only)'}`;
+    const missing = allowed.filter(name => !used.includes(name));
+    if (missing.length) return `must keep ${missing.map(name => `{${name}}`).join(', ')} — the page fills it in`;
     return null;
 }
 
