@@ -55,10 +55,56 @@ export const LANDING_IMAGE_LIMITS = {
     shareMinHeightPx: 315,
     shareWidth:      1200,
     shareHeight:     630,
+    // Browser-tab icon: square, kept as a PNG (Safari and iOS do not take WebP icons).
+    faviconMinPx:    64,
+    faviconSize:     512,
 } as const;
 
-export const IMAGE_SLOTS = ['hero', 'share'] as const;
+export const IMAGE_SLOTS = ['hero', 'share', 'favicon'] as const;
 export type ImageSlot = typeof IMAGE_SLOTS[number];
+
+// The product screens on the landing page (client/lib/landingConfig.js LANDING_SHOTS). An academy can replace each, per
+// language, with a screenshot of its own branded app. A desktop screen also keeps a smaller copy for phones.
+export const SHOT_IDS = [
+    'addClient', 'nutrition', 'foodDiary', 'finance', 'clients', 'phoneNutrition', 'training', 'shopping', 'swap',
+    'dashboard', 'bringForms', 'bringExercises',
+] as const;
+export type ShotId = typeof SHOT_IDS[number];
+
+// The size each screen is laid out for (client/lib/landingConfig.js LANDING_SHOTS). An upload must match its shape, or the
+// page would stretch or crop it. The two dialog pictures only need a plausible width:height, their frame fits any.
+export const SHOT_LAYOUT: Record<ShotId, { width: number; height: number; fixedShape: boolean }> = {
+    addClient: { width: 2400, height: 1650, fixedShape: true },
+    nutrition: { width: 2400, height: 1650, fixedShape: true },
+    foodDiary: { width: 2400, height: 1650, fixedShape: true },
+    finance: { width: 2400, height: 1650, fixedShape: true },
+    clients: { width: 2304, height: 1440, fixedShape: true },
+    dashboard: { width: 2400, height: 1440, fixedShape: true },
+    phoneNutrition: { width: 1170, height: 2532, fixedShape: true },
+    training: { width: 1170, height: 2532, fixedShape: true },
+    shopping: { width: 1170, height: 2532, fixedShape: true },
+    swap: { width: 1170, height: 2532, fixedShape: true },
+    bringForms: { width: 1008, height: 528, fixedShape: false },
+    bringExercises: { width: 1008, height: 528, fixedShape: false },
+};
+const SHOT_SHAPE_TOLERANCE = 0.04;
+const DIALOG_MIN_RATIO = 1.2;
+const DIALOG_MAX_RATIO = 3.2;
+export const SHOT_MIN_WIDTH_PX = 400;
+
+/** Why an uploaded picture does not fit this screen, or null. */
+export function shotShapeProblem(shotId: ShotId, width: number, height: number): string | null {
+    if (width < SHOT_MIN_WIDTH_PX) return `Image is too small: at least ${SHOT_MIN_WIDTH_PX}px wide`;
+    const layout = SHOT_LAYOUT[shotId];
+    const ratio = width / height;
+    if (!layout.fixedShape) {
+        return ratio >= DIALOG_MIN_RATIO && ratio <= DIALOG_MAX_RATIO ? null : 'Use a wide picture of the dialog (about 2:1)';
+    }
+    const expected = layout.width / layout.height;
+    return Math.abs(ratio - expected) / expected <= SHOT_SHAPE_TOLERANCE
+        ? null
+        : `This screen needs a picture shaped ${layout.width}×${layout.height} (the one you uploaded is ${width}×${height})`;
+}
 
 /** Storage folder (under branding/) for one academy's landing images. */
 export const landingImageFolder = (organizationId: string) => `org-${organizationId}/landing`;
@@ -154,19 +200,28 @@ function relativeLuminance(hex: string): number {
 
 // ── The config ───────────────────────────────────────────────────────────────────────────
 export interface ImageRef { key: string; width: number; height: number }
+export interface ShotRef extends ImageRef { smallKey?: string }
 
 export interface LandingConfig {
     v?: 1;
     theme?:    { accent?: string; background?: string };
     sections?: Partial<Record<LandingSectionId, boolean>>;
     links?:    { contact?: ContactLink; demoVideoId?: string };
-    images?:   { hero?: ImageRef; share?: ImageRef };
+    images?:   Partial<Record<ImageSlot, ImageRef>>;
+    shots?:    Partial<Record<ShotId, Partial<Record<LandingLocale, ShotRef>>>>;
     seo?:      Partial<Record<LandingLocale, { title?: string; description?: string }>>;
     text?:     Partial<Record<LandingLocale, Record<string, string>>>;
     lists?:    Partial<Record<LandingLocale, { 'faq.items'?: Array<{ q: string; a: string }>; 'wa.questions'?: string[] }>>;
 }
 
-const TOP_LEVEL_KEYS = new Set(['v', 'theme', 'sections', 'links', 'images', 'seo', 'text', 'lists']);
+const TOP_LEVEL_KEYS = new Set(['v', 'theme', 'sections', 'links', 'images', 'shots', 'seo', 'text', 'lists']);
+
+/** An academy may only reference files in its own landing folder: no other academy's, no other path. */
+function storedKeyProblem(key: unknown, folder: string): string | null {
+    if (typeof key !== 'string' || !key.startsWith(folder) || key.includes('..') || !/^[A-Za-z0-9/_.-]+$/.test(key)) return 'must be an image uploaded for this academy';
+    return null;
+}
+const validDimension = (value: unknown) => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 10_000;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     !!value && typeof value === 'object' && !Array.isArray(value);
@@ -257,6 +312,34 @@ export function validateLandingConfig(input: unknown, organizationId: string): V
                 images[slot as ImageSlot] = { key, width, height };
             }
             if (Object.keys(images).length) config.images = images;
+        }
+    }
+
+    // shots ----------------------------------------------------------------------------
+    if (input.shots !== undefined) {
+        if (!isRecord(input.shots)) fail('shots', 'must be an object');
+        else {
+            const shots: NonNullable<LandingConfig['shots']> = {};
+            const folder = `branding/${landingImageFolder(organizationId)}/`;
+            for (const [shotId, perLocale] of Object.entries(input.shots)) {
+                if (!(SHOT_IDS as readonly string[]).includes(shotId)) { fail(`shots.${shotId}`, 'is not a known screenshot'); continue; }
+                if (!isRecord(perLocale)) { fail(`shots.${shotId}`, 'must be an object'); continue; }
+                const clean: Partial<Record<LandingLocale, ShotRef>> = {};
+                for (const [locale, ref] of Object.entries(perLocale)) {
+                    const where = `shots.${shotId}.${locale}`;
+                    if (!(LANDING_LOCALES as readonly string[]).includes(locale)) { fail(where, 'is not a supported language'); continue; }
+                    if (ref === null || ref === undefined) continue;
+                    if (!isRecord(ref) || !validDimension(ref.width) || !validDimension(ref.height)) { fail(where, 'must be { key, width, height }'); continue; }
+                    const keyProblem = storedKeyProblem(ref.key, folder) ?? (ref.smallKey !== undefined ? storedKeyProblem(ref.smallKey, folder) : null);
+                    if (keyProblem) { fail(where, keyProblem); continue; }
+                    clean[locale as LandingLocale] = {
+                        key: ref.key as string, width: ref.width as number, height: ref.height as number,
+                        ...(ref.smallKey !== undefined ? { smallKey: ref.smallKey as string } : {}),
+                    };
+                }
+                if (Object.keys(clean).length) shots[shotId as ShotId] = clean;
+            }
+            if (Object.keys(shots).length) config.shots = shots;
         }
     }
 
@@ -385,5 +468,6 @@ export function publishProblems(config: LandingConfig): PublishProblem[] {
 
 /** Storage keys of every image a config references. */
 export function referencedImageKeys(config: LandingConfig | null | undefined): string[] {
-    return Object.values(config?.images ?? {}).map(ref => ref.key);
+    const shotKeys = Object.values(config?.shots ?? {}).flatMap(perLocale => Object.values(perLocale ?? {}).flatMap(ref => (ref ? [ref.key, ...(ref.smallKey ? [ref.smallKey] : [])] : [])));
+    return [...Object.values(config?.images ?? {}).map(ref => ref.key), ...shotKeys];
 }

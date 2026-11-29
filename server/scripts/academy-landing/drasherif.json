@@ -1,0 +1,96 @@
+{
+  "theme": {
+    "accent": "#3d8be0",
+    "background": "#00296b"
+  },
+  "links": {
+    "contact": {
+      "kind": "url",
+      "value": "https://dr-asherif.com/ar/contact-me2/"
+    }
+  },
+  "seo": {
+    "ar": {
+      "title": "منصة المدربين | د. أحمد شريف",
+      "description": "منصة لإدارة التدريب والتغذية ومتابعة العملاء في مكان واحد، لمجتمع المدربين وأخصائيي التغذية مع د. أحمد شريف، طبيب متخصص في التأهيل الحركي وإصابات الملاعب."
+    },
+    "en": {
+      "title": "Coaching platform | Dr Ahmed Sherif",
+      "description": "Manage training, nutrition and client follow-up in one place. For the coaches and nutrition specialists in Dr Ahmed Sherif's community."
+    }
+  },
+  "text": {
+    "ar": {
+      "hero.title": "أدِر شغلك كمدرب",
+      "hero.highlight": "من مكان واحد مع د. أحمد شريف.",
+      "hero.subtitle": "منصة للمدربين وأخصائيي التغذية في مجتمع د. أحمد شريف. اعمل خطط التغذية والتدريب، وتابع كل عميل من موبايله، وشوف مين ملتزم بالخطة فعلًا. من غير مجموعات واتساب وجداول إكسل.",
+      "nav.day": "يوم على المنصة",
+      "problem.withoutTitle": "من غير المنصة",
+      "problem.withTitle": "مع المنصة",
+      "problem.afterTag": "مع المنصة",
+      "day.title": "يوم كامل على المنصة، خطوة بخطوة",
+      "bring.forms.body": "الصق رابط الـ Google Form والمنصة تحوّله لفورم تبعته لأي عميل.",
+      "faq.title": "أسئلة بيسألها المدربين",
+      "cta.title": "ابدأ مع مجتمع د. أحمد شريف",
+      "cta.subtitle": "جهّز مساحة عملك وابعت أول خطة لعميلك.",
+      "footer.rights": "© {year} د. أحمد شريف. جميع الحقوق محفوظة."
+    },
+    "en": {
+      "hero.title": "Run your coaching business",
+      "hero.highlight": "from one place with Dr Ahmed Sherif.",
+      "hero.subtitle": "A platform for the coaches and nutrition specialists in Dr Ahmed Sherif's community. Build diet and training plans, follow every client from their phone, and see who is really sticking to the plan. No more WhatsApp threads and spreadsheets.",
+      "nav.day": "A day on the platform",
+      "problem.withoutTitle": "Without the platform",
+      "problem.withTitle": "With the platform",
+      "problem.afterTag": "With the platform",
+      "day.title": "A full day on the platform, step by step",
+      "bring.forms.body": "Paste a Google Form link and the platform turns it into a form you can send to any client.",
+      "faq.title": "Questions coaches ask",
+      "cta.title": "Start with Dr Ahmed Sherif's coaching community",
+      "cta.subtitle": "Set up your workspace and send your first plan to a client.",
+      "footer.rights": "© {year} Dr Ahmed Sherif. All rights reserved."
+    }
+  },
+  "lists": {
+    "ar": {
+      "faq.items": [
+        {
+          "q": "مين هو د. أحمد شريف؟",
+          "a": "طبيب بشري متخصص في التأهيل الحركي وإصابات الملاعب، وخبير تغذية رياضية وعلاجية، ومدرب معتمد. بيقدّم كورسات لإعداد المدربين وأخصائيي التغذية."
+        },
+        {
+          "q": "المنصة دي لمين؟",
+          "a": "للمدربين وأخصائيي التغذية، سواء مبتدئين أو أصحاب خبرة، عشان يديروا عملاءهم وخططهم ومتابعتهم من مكان واحد."
+        },
+        {
+          "q": "ينفع أجرّب الأول؟",
+          "a": "أيوه. تقدر تبدأ مجانًا مع لحد 3 عملاء من غير بطاقة ائتمان، وتترقّى لما شغلك يكبر."
+        },
+        {
+          "q": "إزاي أتعلم من د. أحمد شريف؟",
+          "a": "بيقدّم كورس شامل وكورس تغذية وكورس تدريب. تقدر تتعرف عليهم من موقعه dr-asherif.com."
+        }
+      ]
+    },
+    "en": {
+      "faq.items": [
+        {
+          "q": "Who is Dr Ahmed Sherif?",
+          "a": "A physician specialised in rehabilitation and sports injuries, an expert in sports and therapeutic nutrition, and a certified coach. He teaches courses that prepare coaches and nutrition specialists."
+        },
+        {
+          "q": "Who is this platform for?",
+          "a": "Coaches and nutrition specialists, whether they are just starting or experienced, who want to manage their clients, plans and follow-up in one place."
+        },
+        {
+          "q": "Can I try it first?",
+          "a": "Yes. You can start free with up to 3 clients and no credit card, and upgrade when your business grows."
+        },
+        {
+          "q": "How can I learn from Dr Ahmed Sherif?",
+          "a": "He offers a complete course, a nutrition course and a training course. You can find them on his website, dr-asherif.com."
+        }
+      ]
+    }
+  }
+}

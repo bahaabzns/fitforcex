@@ -313,6 +313,14 @@ router.delete('/academies/:id/logo',  adminAuthMiddleware, academiesController.r
  * /admin/academies/{id}/landing/preview:
  *   post:
  *     summary: Short-lived token for rendering the draft on the public page
+ * /admin/academies/{id}/landing/shots/{shotId}/{locale}:
+ *   post:
+ *     summary: Upload the academy's own screenshot of one landing screen (must match the screen's shape)
+ *   delete:
+ *     summary: Remove it (back to FitForce's)
+ * /admin/academies/{id}/landing/shots:
+ *   delete:
+ *     summary: Remove every academy screenshot from the draft
  * /admin/academies/{id}/landing/images/{slot}:
  *   post:
  *     summary: Upload the hero or share image into the draft
@@ -325,6 +333,18 @@ router.put('/academies/:id/landing',           adminAuthMiddleware, academyLandi
 router.post('/academies/:id/landing/publish',  adminAuthMiddleware, academyLandingController.publishAcademyLanding);
 router.post('/academies/:id/landing/reset',    adminAuthMiddleware, academyLandingController.resetAcademyLanding);
 router.post('/academies/:id/landing/preview',  adminAuthMiddleware, academyLandingController.createAcademyLandingPreview);
+router.delete('/academies/:id/landing/shots', adminAuthMiddleware, academyLandingController.clearAcademyShots);
+router.delete('/academies/:id/landing/shots/:shotId/:locale', adminAuthMiddleware, academyLandingController.removeAcademyShot);
+router.post('/academies/:id/landing/shots/:shotId/:locale', adminAuthMiddleware, (req, res, next) => {
+    academyLandingImageUpload(req, res, (err?: unknown) => {
+        if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+            res.status(413).json({ message: 'Image is too large — maximum 3 MB' });
+            return;
+        }
+        if (err) { next(err); return; }
+        academyLandingController.uploadAcademyShot(req, res).catch(next);
+    });
+});
 router.delete('/academies/:id/landing/images/:slot', adminAuthMiddleware, academyLandingController.removeAcademyLandingImage);
 router.post('/academies/:id/landing/images/:slot', adminAuthMiddleware, (req, res, next) => {
     academyLandingImageUpload(req, res, (err?: unknown) => {

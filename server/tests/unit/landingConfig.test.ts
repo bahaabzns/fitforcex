@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-    LANDING_SECTION_IDS, REQUIRED_SECTIONS, landingImageFolder, normalizeContact, plainTextProblem, publishProblems,
+    LANDING_SECTION_IDS, REQUIRED_SECTIONS, SHOT_IDS, SHOT_LAYOUT, landingImageFolder, shotShapeProblem, normalizeContact, plainTextProblem, publishProblems,
     referencedImageKeys, textKeyProblem, validateLandingConfig, type LandingConfig,
 } from '../../src/lib/landingConfig';
 
@@ -214,5 +214,66 @@ describe('placeholder map', () => {
         walk(messages, []);
         const committed = JSON.parse(readFileSync(join(__dirname, '../../src/lib/landingPlaceholders.json'), 'utf8'));
         expect(committed).toEqual(found);
+    });
+});
+
+describe('screenshots (shots)', () => {
+    const shot = (name: string) => ({ key: `${folder}/shot-${name}.webp`, width: 2400, height: 1650 });
+
+    test('accepts the academy\'s own screenshots per screen and language, with an optional small copy', () => {
+        const config = ok({ shots: { clients: { en: { ...shot('clients-en'), smallKey: `${folder}/shot-clients-en-m.webp` }, ar: shot('clients-ar') } } });
+        expect(config.shots?.clients?.en?.smallKey).toBe(`${folder}/shot-clients-en-m.webp`);
+        expect(config.shots?.clients?.ar?.key).toBe(`${folder}/shot-clients-ar.webp`);
+    });
+
+    test('rejects unknown screens and languages, other academies\' files and bad dimensions', () => {
+        expect(errors({ shots: { nope: { en: shot('x') } } })[0]).toMatch(/not a known screenshot/);
+        expect(errors({ shots: { clients: { fr: shot('x') } } })[0]).toMatch(/not a supported language/);
+        expect(errors({ shots: { clients: { en: { ...shot('x'), key: 'branding/org2/landing/shot.webp' } } } })).toHaveLength(1);
+        expect(errors({ shots: { clients: { en: { ...shot('x'), smallKey: 'https://evil.example/x.webp' } } } })).toHaveLength(1);
+        expect(errors({ shots: { clients: { en: { key: `${folder}/x.webp`, width: 0, height: 5 } } } })).toHaveLength(1);
+    });
+
+    test('screenshots count as referenced images (so unused ones are cleaned up)', () => {
+        const keys = referencedImageKeys(ok({ shots: { swap: { en: { ...shot('swap-en'), smallKey: `${folder}/shot-swap-en-m.webp` } } } }));
+        expect(keys).toEqual([`${folder}/shot-swap-en.webp`, `${folder}/shot-swap-en-m.webp`]);
+    });
+
+    test('the screen ids stay in step with the client registry', () => {
+        const source = readFileSync(join(__dirname, '../../../client/lib/landingConfig.js'), 'utf8');
+        const block = source.slice(source.indexOf('export const LANDING_SHOTS'), source.indexOf('// Order matters'));
+        const clientIds = [...block.matchAll(/^\s{4}(\w+): \{ kind:/gm)].map(m => m[1]);
+        expect([...SHOT_IDS].sort()).toEqual(clientIds.sort());
+    });
+});
+
+describe('uploaded screenshot shape', () => {
+    test('accepts the exact size and small deviations, per screen', () => {
+        expect(shotShapeProblem('nutrition', 2400, 1650)).toBeNull();
+        expect(shotShapeProblem('nutrition', 1200, 826)).toBeNull();      // half size, same shape
+        expect(shotShapeProblem('swap', 1170, 2532)).toBeNull();
+        expect(shotShapeProblem('swap', 780, 1688)).toBeNull();
+    });
+
+    test('rejects a picture shaped for another screen, and tiny pictures', () => {
+        expect(shotShapeProblem('swap', 2400, 1650)).toMatch(/needs a picture shaped 1170×2532/);
+        expect(shotShapeProblem('clients', 1170, 2532)).toMatch(/needs a picture shaped 2304×1440/);
+        expect(shotShapeProblem('nutrition', 300, 206)).toMatch(/too small/);
+    });
+
+    test('the two dialog pictures take any wide shape', () => {
+        expect(shotShapeProblem('bringForms', 1008, 528)).toBeNull();
+        expect(shotShapeProblem('bringExercises', 1344, 800)).toBeNull();
+        expect(shotShapeProblem('bringForms', 1000, 1000)).toMatch(/wide picture/);
+        expect(shotShapeProblem('bringForms', 2000, 400)).toMatch(/wide picture/);
+    });
+
+    test('every screen has a layout, matching the client registry sizes', () => {
+        const source = readFileSync(join(__dirname, '../../../client/lib/landingConfig.js'), 'utf8');
+        for (const id of SHOT_IDS) {
+            const match = source.match(new RegExp(`\\b${id}: \\{ kind: "\\w+", file: "[^"]+", w: (\\d+), h: (\\d+)`));
+            expect(match).not.toBeNull();
+            expect([SHOT_LAYOUT[id].width, SHOT_LAYOUT[id].height]).toEqual([Number(match![1]), Number(match![2])]);
+        }
     });
 });

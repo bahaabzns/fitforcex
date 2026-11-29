@@ -8,7 +8,7 @@ import { putBuffer, toPublicUrl } from '../../lib/storage';
 import { removeStoredImage } from '../branding/branding.service';
 import {
     IMAGE_SLOTS, LANDING_IMAGE_LIMITS, landingImageFolder, publishProblems, referencedImageKeys,
-    validateLandingConfig, type ImageRef, type ImageSlot, type LandingConfig, type PublishProblem,
+    validateLandingConfig, type ImageRef, type ImageSlot, type LandingConfig, type LandingLocale, type PublishProblem, type ShotId, type ShotRef,
 } from '../../lib/landingConfig';
 import { TtlCache } from '../../lib/ttlCache';
 
@@ -30,20 +30,35 @@ export class LandingInvalidError extends Error {
 }
 
 // ── What the public page receives ────────────────────────────────────────────────────────
-export interface PublicLandingConfig extends Omit<LandingConfig, 'images'> {
+export interface PublicShot { url: string; smallUrl?: string; width: number; height: number }
+export interface PublicLandingConfig extends Omit<LandingConfig, 'images' | 'shots'> {
     images?: Partial<Record<ImageSlot, { url: string; width: number; height: number }>>;
+    shots?: Partial<Record<ShotId, Partial<Record<LandingLocale, PublicShot>>>>;
 }
 
 /** Storage keys become public URLs; nothing else about the row leaves the server. */
 export function toPublicLanding(config: LandingConfig | null | undefined): PublicLandingConfig {
-    const { images, ...rest } = config ?? {};
+    const { images, shots, ...rest } = config ?? {};
     const publicImages: NonNullable<PublicLandingConfig['images']> = {};
     for (const slot of IMAGE_SLOTS) {
         const ref = images?.[slot];
         const url = ref && toPublicUrl(ref.key);
         if (ref && url) publicImages[slot] = { url, width: ref.width, height: ref.height };
     }
-    return { ...rest, ...(Object.keys(publicImages).length ? { images: publicImages } : {}) };
+    const publicShots: NonNullable<PublicLandingConfig['shots']> = {};
+    for (const [shotId, perLocale] of Object.entries(shots ?? {}) as Array<[ShotId, Partial<Record<LandingLocale, ShotRef>>]>) {
+        for (const [locale, ref] of Object.entries(perLocale ?? {}) as Array<[LandingLocale, ShotRef | undefined]>) {
+            const url = ref && toPublicUrl(ref.key);
+            if (!ref || !url) continue;
+            const smallUrl = ref.smallKey ? toPublicUrl(ref.smallKey) : null;
+            publicShots[shotId] = { ...publicShots[shotId], [locale]: { url, ...(smallUrl ? { smallUrl } : {}), width: ref.width, height: ref.height } };
+        }
+    }
+    return {
+        ...rest,
+        ...(Object.keys(publicImages).length ? { images: publicImages } : {}),
+        ...(Object.keys(publicShots).length ? { shots: publicShots } : {}),
+    };
 }
 
 /** What visitors see: the published config, or null when the academy never published one. */
@@ -132,7 +147,8 @@ export type LandingImageResult = { ref: ImageRef } | { error: string };
 
 /**
  * Hero: kept wide (2400px max), shown as a framed picture. Share: cropped to 1200×630, the size social
- * networks expect. Both are validated by decoded content, stripped of metadata, re-encoded to WebP.
+ * networks expect. Favicon: fitted into a transparent 512×512 square and kept as a PNG. All are validated by
+ * decoded content and stripped of metadata; hero and share are re-encoded to WebP.
  */
 export async function processLandingImage(buffer: Buffer, organizationId: string, slot: ImageSlot): Promise<LandingImageResult> {
     const meta = await sharp(buffer, { limitInputPixels: MAX_INPUT_PIXELS }).metadata().catch(() => null);
@@ -143,17 +159,75 @@ export async function processLandingImage(buffer: Buffer, organizationId: string
     if (meta.pages && meta.pages > 1) return { error: 'Animated images are not supported' };
 
     const limits = LANDING_IMAGE_LIMITS;
-    const [minWidth, minHeight] = slot === 'hero' ? [limits.heroMinWidthPx, limits.heroMinHeightPx] : [limits.shareMinWidthPx, limits.shareMinHeightPx];
+    const [minWidth, minHeight] = ({
+        hero:    [limits.heroMinWidthPx, limits.heroMinHeightPx],
+        share:   [limits.shareMinWidthPx, limits.shareMinHeightPx],
+        favicon: [limits.faviconMinPx, limits.faviconMinPx],
+    } as const)[slot];
     if (meta.width < minWidth || meta.height < minHeight) return { error: `Image is too small — at least ${minWidth}×${minHeight}px` };
 
     const base = sharp(buffer, { limitInputPixels: MAX_INPUT_PIXELS }).rotate(); // applies EXIF orientation; output drops metadata
+    const isFavicon = slot === 'favicon';
     const pipeline = slot === 'hero'
         ? base.resize({ width: limits.heroOutputWidth, withoutEnlargement: true })
-        : base.resize({ width: limits.shareWidth, height: limits.shareHeight, fit: 'cover' });
-    const { data, info } = await pipeline.webp({ quality: 82 }).toBuffer({ resolveWithObject: true });
+        : isFavicon
+            ? base.resize({ width: limits.faviconSize, height: limits.faviconSize, fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+            : base.resize({ width: limits.shareWidth, height: limits.shareHeight, fit: 'cover' });
+    const { data, info } = await (isFavicon ? pipeline.png() : pipeline.webp({ quality: 82 })).toBuffer({ resolveWithObject: true });
 
-    const key = await putBuffer(`branding/${landingImageFolder(organizationId)}`, `${slot}-${Date.now()}-${createId().slice(0, 8)}.webp`, data, 'image/webp');
+    const extension = isFavicon ? 'png' : 'webp';
+    const key = await putBuffer(`branding/${landingImageFolder(organizationId)}`, `${slot}-${Date.now()}-${createId().slice(0, 8)}.${extension}`, data, `image/${extension}`);
     return { ref: { key, width: info.width, height: info.height } };
+}
+
+const SHOT_MAX_WIDTH_PX = 2400;
+const SHOT_SMALL_WIDTH_PX = 1200;
+
+/**
+ * Stores one screenshot of a product screen: validated by content, kept at its own size (up to 2400px wide) as WebP, plus
+ * a 1200px copy for phones when it is wider than that (desktop screens only; phone screens are already small).
+ */
+export async function storeShot(buffer: Buffer, organizationId: string, shotId: ShotId, locale: LandingLocale): Promise<ShotRef | { error: string }> {
+    const meta = await sharp(buffer, { limitInputPixels: MAX_INPUT_PIXELS }).metadata().catch(() => null);
+    if (!meta?.width || !meta.height || !meta.format || !ALLOWED_IMAGE_FORMATS.includes(meta.format)) return { error: 'Not a valid PNG, JPG or WebP image' };
+
+    const full = await sharp(buffer, { limitInputPixels: MAX_INPUT_PIXELS }).rotate()
+        .resize({ width: SHOT_MAX_WIDTH_PX, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer({ resolveWithObject: true });
+    const folder = `branding/${landingImageFolder(organizationId)}`;
+    const stamp = `${Date.now()}-${createId().slice(0, 8)}`;
+    const key = await putBuffer(folder, `shot-${shotId}-${locale}-${stamp}.webp`, full.data, 'image/webp');
+
+    let smallKey: string | undefined;
+    if (full.info.width > SHOT_SMALL_WIDTH_PX) {
+        const small = await sharp(full.data).resize({ width: SHOT_SMALL_WIDTH_PX }).webp({ quality: 80 }).toBuffer();
+        smallKey = await putBuffer(folder, `shot-${shotId}-${locale}-${stamp}-m.webp`, small, 'image/webp');
+    }
+    return { key, width: full.info.width, height: full.info.height, ...(smallKey ? { smallKey } : {}) };
+}
+
+/** Sets (or, with `ref` null, removes) the academy's screenshot of one screen in one language, in the draft. */
+export async function setDraftShot(organizationId: string, shotId: ShotId, locale: LandingLocale, ref: ShotRef | null, updatedBy?: string) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const current = await getLandingForAdmin(organizationId);
+        const shots = { ...current.draftRaw.shots };
+        const perLocale = { ...shots[shotId] };
+        if (ref) perLocale[locale] = ref; else delete perLocale[locale];
+        if (Object.keys(perLocale).length) shots[shotId] = perLocale; else delete shots[shotId];
+        const { shots: _previous, ...rest } = current.draftRaw;
+        try {
+            return await saveDraft(organizationId, { ...rest, ...(Object.keys(shots).length ? { shots } : {}) }, current.version, updatedBy);
+        } catch (error) {
+            if (!(error instanceof LandingConflictError) || attempt === 1) throw error; // someone saved meanwhile: re-read once and retry
+        }
+    }
+    throw new LandingConflictError();
+}
+
+/** Back to FitForce's own screenshots: removes every academy screenshot from the draft. */
+export async function clearDraftShots(organizationId: string, updatedBy?: string) {
+    const current = await getLandingForAdmin(organizationId);
+    const { shots: _previous, ...rest } = current.draftRaw;
+    return saveDraft(organizationId, rest, current.version, updatedBy);
 }
 
 /** Deletes images that were referenced before, are not in the new draft, and are not live. */

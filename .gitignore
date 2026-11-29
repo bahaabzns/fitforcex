@@ -20,3 +20,6 @@ build/
 
 # Locally stored branding / landing images (dev + tests write here when S3 is not configured) — never commit.
 server/uploads/branding/
+
+# Generated brand images for an academy landing page (built from the academy's own assets): kept out of the repo.
+server/scripts/academy-landing/*/

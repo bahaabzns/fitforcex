@@ -247,6 +247,75 @@ describe('Academy landing page', () => {
         });
     });
 
+    describe('product screenshots', () => {
+        const shotUrl = (academyId: string, shotId: string, locale: string) => `/api/admin/academies/${academyId}/landing/shots/${shotId}/${locale}`;
+
+        test('requires an admin', async () => {
+            const academy = await makeAcademy();
+            expect((await request.post(shotUrl(academy.id, 'nutrition', 'en'))).status).toBe(401);
+            expect((await request.delete(shotUrl(academy.id, 'nutrition', 'en'))).status).toBe(401);
+            expect((await request.delete(`/api/admin/academies/${academy.id}/landing/shots`)).status).toBe(401);
+        });
+
+        test('uploads a screenshot of the right shape into the draft, with a small copy for wide screens', async () => {
+            const academy = await makeAcademy();
+            const res = await upload(shotUrl(academy.id, 'nutrition', 'en')).attach('file', await png(2400, 1650), 'shot.png');
+
+            expect(res.status).toBe(200);
+            const ref = res.body.draftRaw.shots.nutrition.en;
+            expect(ref.key).toMatch(new RegExp(`^branding/org-${academy.id}/landing/shot-nutrition-en-.*\\.webp$`));
+            expect(ref.smallKey).toMatch(/-m\.webp$/);
+            expect(ref).toMatchObject({ width: 2400, height: 1650 });
+            expect(res.body.draft.shots.nutrition.en.url).toContain(ref.key);
+        });
+
+        test('a phone screen has no small copy', async () => {
+            const academy = await makeAcademy();
+            const res = await upload(shotUrl(academy.id, 'swap', 'ar')).attach('file', await png(1170, 2532), 'shot.png');
+            expect(res.status).toBe(200);
+            expect(res.body.draftRaw.shots.swap.ar.smallKey).toBeUndefined();
+        });
+
+        test('rejects the wrong shape, unknown screens and languages, and non-images', async () => {
+            const academy = await makeAcademy();
+            const wrong = await upload(shotUrl(academy.id, 'swap', 'en')).attach('file', await png(2400, 1650), 'shot.png');
+            expect(wrong.status).toBe(400);
+            expect(wrong.body.message).toMatch(/needs a picture shaped 1170×2532/);
+            expect((await upload(shotUrl(academy.id, 'nope', 'en')).attach('file', await png(2400, 1650), 'a.png')).status).toBe(404);
+            expect((await upload(shotUrl(academy.id, 'nutrition', 'fr')).attach('file', await png(2400, 1650), 'a.png')).status).toBe(404);
+            expect((await upload(shotUrl(academy.id, 'nutrition', 'en')).attach('file', Buffer.from('not an image'), 'a.png')).status).toBe(400);
+            expect((await upload(shotUrl(academy.id, 'nutrition', 'en'))).status).toBe(400);
+            expect((await asAdmin.get(`/api/admin/academies/${academy.id}/landing`)).body.draftRaw.shots).toBeUndefined();
+        });
+
+        test('removes one screenshot, then all of them', async () => {
+            const academy = await makeAcademy();
+            await upload(shotUrl(academy.id, 'nutrition', 'en')).attach('file', await png(2400, 1650), 'a.png');
+            await upload(shotUrl(academy.id, 'nutrition', 'ar')).attach('file', await png(2400, 1650), 'b.png');
+
+            const one = await asAdmin.delete(shotUrl(academy.id, 'nutrition', 'en'));
+            expect(one.body.draftRaw.shots.nutrition.en).toBeUndefined();
+            expect(one.body.draftRaw.shots.nutrition.ar).toBeDefined();
+
+            const all = await asAdmin.delete(`/api/admin/academies/${academy.id}/landing/shots`);
+            expect(all.status).toBe(200);
+            expect(all.body.draftRaw.shots).toBeUndefined();
+        });
+
+        test('the public page only gets screenshots once published', async () => {
+            const academy = await makeAcademy();
+            await upload(shotUrl(academy.id, 'nutrition', 'en')).attach('file', await png(2400, 1650), 'a.png');
+            expect((await request.get(`/api/academies/${academy.slug}/landing`)).body.landing.shots).toBeUndefined();
+
+            const draft = (await asAdmin.get(`/api/admin/academies/${academy.id}/landing`)).body;
+            await save(academy.id, { ...PUBLISHABLE, shots: draft.draftRaw.shots }, draft.version);
+            await asAdmin.post(`/api/admin/academies/${academy.id}/landing/publish`);
+            const live = await request.get(`/api/academies/${academy.slug}/landing`);
+            expect(live.body.landing.shots.nutrition.en.url).toBeTruthy();
+            expect(live.body.landing.shots.nutrition.en.smallUrl).toBeTruthy();
+        });
+    });
+
     test('deleting the academy removes its landing row', async () => {
         const academy = await makeAcademy();
         await save(academy.id, PUBLISHABLE, 0);

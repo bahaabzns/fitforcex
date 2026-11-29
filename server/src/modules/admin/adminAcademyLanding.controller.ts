@@ -1,10 +1,11 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
-import { IMAGE_SLOTS, LANDING_IMAGE_LIMITS, type ImageSlot, type LandingConfig } from '../../lib/landingConfig';
+import sharp from 'sharp';
+import { IMAGE_SLOTS, LANDING_IMAGE_LIMITS, LANDING_LOCALES, SHOT_IDS, shotShapeProblem, type ImageSlot, type LandingConfig, type LandingLocale, type ShotId } from '../../lib/landingConfig';
 import {
     LandingConflictError, LandingInvalidError, LandingPublishBlockedError, PREVIEW_TTL_SECONDS,
-    clearLandingCache, getLandingForAdmin, processLandingImage, publishDraft, resetLanding, saveDraft, signPreviewToken,
+    clearDraftShots, clearLandingCache, getLandingForAdmin, processLandingImage, publishDraft, resetLanding, saveDraft, setDraftShot, signPreviewToken, storeShot,
 } from '../academies/landing.service';
 import { removeStoredImage } from '../branding/branding.service';
 
@@ -110,4 +111,57 @@ export async function createAcademyLandingPreview(req: Request, res: Response) {
     if (!id) return res.status(404).json({ message: 'Academy not found' });
     clearLandingCache();
     res.json({ token: signPreviewToken(id), expiresInSeconds: PREVIEW_TTL_SECONDS });
+}
+
+// ── Product screenshots the admin uploads, one per screen and language ───────────────────
+function shotParams(req: Request): { shotId: ShotId; locale: LandingLocale } | null {
+    const { shotId, locale } = req.params as Record<string, string>;
+    if (!(SHOT_IDS as readonly string[]).includes(shotId) || !(LANDING_LOCALES as readonly string[]).includes(locale)) return null;
+    return { shotId: shotId as ShotId, locale: locale as LandingLocale };
+}
+
+export async function uploadAcademyShot(req: Request, res: Response) {
+    const params = shotParams(req);
+    if (!params) return res.status(404).json({ message: 'Unknown screen or language' });
+    if (!req.file) return res.status(400).json({ message: 'An image file is required' });
+    const id = await findAcademyId(req);
+    if (!id) return res.status(404).json({ message: 'Academy not found' });
+
+    const size = await sharp(req.file.buffer).metadata().catch(() => null);
+    if (!size?.width || !size.height) return res.status(400).json({ message: 'Could not read the image — upload a valid PNG, JPG or WebP file' });
+    const shapeProblem = shotShapeProblem(params.shotId, size.width, size.height);
+    if (shapeProblem) return res.status(400).json({ message: shapeProblem });
+
+    const stored = await storeShot(req.file.buffer, id, params.shotId, params.locale);
+    if ('error' in stored) return res.status(400).json({ message: stored.error });
+    try {
+        res.json(await setDraftShot(id, params.shotId, params.locale, stored, adminId(req)));
+    } catch (error) {
+        await removeStoredImage(stored.key);
+        if (stored.smallKey) await removeStoredImage(stored.smallKey);
+        if (!respondToFailure(res, error)) throw error;
+    }
+}
+
+export async function removeAcademyShot(req: Request, res: Response) {
+    const params = shotParams(req);
+    if (!params) return res.status(404).json({ message: 'Unknown screen or language' });
+    const id = await findAcademyId(req);
+    if (!id) return res.status(404).json({ message: 'Academy not found' });
+    try {
+        res.json(await setDraftShot(id, params.shotId, params.locale, null, adminId(req)));
+    } catch (error) {
+        if (!respondToFailure(res, error)) throw error;
+    }
+}
+
+/** Back to FitForce's own screenshots everywhere. */
+export async function clearAcademyShots(req: Request, res: Response) {
+    const id = await findAcademyId(req);
+    if (!id) return res.status(404).json({ message: 'Academy not found' });
+    try {
+        res.json(await clearDraftShots(id, adminId(req)));
+    } catch (error) {
+        if (!respondToFailure(res, error)) throw error;
+    }
 }
