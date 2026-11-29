@@ -139,7 +139,7 @@ describe('Academy landing page', () => {
             await asAdmin.post(`/api/admin/academies/${academy.id}/landing/publish`);
 
             const reset = await asAdmin.post(`/api/admin/academies/${academy.id}/landing/reset`);
-            expect(reset.body).toMatchObject({ isPublished: false, draftRaw: {} });
+            expect(reset.body).toMatchObject({ isPublished: false, draftRaw: {}, hasUnpublishedChanges: false });
             expect((await request.get(`/api/academies/${academy.slug}/landing`)).body.customised).toBe(false);
         });
     });

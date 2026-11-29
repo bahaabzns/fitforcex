@@ -65,7 +65,8 @@ export async function getLandingForAdmin(organizationId: string) {
         isPublished:      !!row?.published,
         publishedVersion: row?.published_version ?? null,
         publishedAt:      row?.published_at ?? null,
-        hasUnpublishedChanges: !!row && (!row.published || row.published_version !== row.version),
+        // Never published: there is something to publish only when the draft holds content (a reset leaves it empty).
+        hasUnpublishedChanges: !!row && (row.published ? row.published_version !== row.version : Object.keys(draft).length > 0),
         publishProblems:  publishProblems(draft),
     };
 }
