@@ -23,6 +23,7 @@ import { FieldLabel } from '@/app/components/Field';
 import LogoSlot from '../../_components/LogoSlot';
 import { ColorValue, ImageValue, Panel, TextValue, errorMessage } from './_components/LandingFields';
 import TextsEditor from './_components/TextsEditor';
+import ScreenshotsPanel from './_components/ScreenshotsPanel';
 
 const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'localhost';
 const LOCALES = [{ code: 'en', label: 'English', rtl: false, lp: en.lp }, { code: 'ar', label: 'العربية', rtl: true, lp: ar.lp }];
@@ -121,6 +122,15 @@ export default function AcademyLandingEditorPage() {
     }
 
     const reloadAcademy = useCallback(() => api.get(`/api/admin/academies/${id}`).then((res) => { setAcademy(res.data); refreshPreview(); }), [id, refreshPreview]);
+    const refreshFromServer = useCallback(async () => {
+        try {
+            adopt((await api.get(`/api/admin/academies/${id}/landing`)).data);
+            await refreshPreview();
+        } catch (err) {
+            setError(errorMessage(err, 'Could not reload the landing page'));
+        }
+    }, [id, adopt, refreshPreview]);
+
     const afterImageChange = useCallback((state) => { adopt(state); refreshPreview(); }, [adopt, refreshPreview]);
     const edit = (change) => setConfig((current) => change(current));
 
@@ -182,7 +192,10 @@ export default function AcademyLandingEditorPage() {
                         <p className="-mt-2 text-xs text-muted-foreground">This landing page is dark, so it uses the dark-background logo when there is one, otherwise the main logo. The same logos brand the academy&apos;s sign-up and coach pages.</p>
                         <ImageValue label="Hero image" hint="Replaces the dashboard screenshot and the phone. At least 1200×400, PNG/JPG/WebP, up to 3 MB." slot="hero" academyId={id} image={server.draft.images?.hero} beforeUpload={save} onUploaded={afterImageChange} onError={setError} />
                         <ImageValue label="Share image" hint="Shown when the link is shared. Cropped to 1200×630." slot="share" academyId={id} image={server.draft.images?.share} beforeUpload={save} onUploaded={afterImageChange} onError={setError} />
+                        <ImageValue label="Favicon (browser tab icon)" hint="Square, at least 64×64, PNG/JPG/WebP. Shown on every page of the academy's address. Empty keeps the FitForce icon." slot="favicon" academyId={id} image={server.draft.images?.favicon} beforeUpload={save} onUploaded={afterImageChange} onError={setError} />
                     </Panel>
+
+                    <ScreenshotsPanel academyId={id} draftShots={server.draft.shots} beforeChange={save} onChanged={refreshFromServer} onError={setError} />
 
                     <Panel title="Contact" hint="Every contact button on the page uses this link. With no link the buttons are hidden.">
                         <div className="flex flex-col gap-1.5">
