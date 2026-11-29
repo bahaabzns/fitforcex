@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getLocale, getMessages } from "next-intl/server";
 import "@/app/landing.css";
 import { academyApiUrls, fetchAcademyLanding, fetchAcademyPricing } from "@/lib/academyLandingServer";
-import { faqJsonLd, landingSeo, landingThemeCss, mergeLandingMessages } from "@/lib/academyLanding";
+import { faqJsonLd, landingIndexing, landingSeo, landingThemeCss, mergeLandingMessages } from "@/lib/academyLanding";
 import AcademyLandingClient from "./AcademyLandingClient";
 
 const LOCAL_HOSTS = /^(localhost|[^:]*\.localhost|lvh\.me|[^:]*\.lvh\.me)(:\d+)?$/;
@@ -27,7 +27,7 @@ function marketingOrigin({ host, protocol }) {
 const displayName = (academy, locale) => (locale === "ar" && academy.nameAr ? academy.nameAr : academy.name);
 
 export async function generateMetadata({ params, searchParams }) {
-    const [{ academySlug }, { preview }] = await Promise.all([params, searchParams]);
+    const [{ academySlug }, { preview, lang }] = await Promise.all([params, searchParams]);
     const data = await fetchAcademyLanding(academySlug, preview);
     if (!data) return {};
 
@@ -39,11 +39,10 @@ export async function generateMetadata({ params, searchParams }) {
     const images = seo.image ? [{ url: seo.image, ...(share ? { width: share.width, height: share.height } : {}), alt: seo.title }] : [];
     return {
         metadataBase: new URL(origin),
-        alternates: { canonical: "/" },
         title: seo.title,
         description: seo.description,
-        // A preview is the unpublished draft: never index it.
-        ...(data.preview ? { robots: { index: false, follow: false } } : {}),
+        // Previews (unpublished draft) and ?lang variants are never indexed and point at the base URL.
+        ...landingIndexing({ isPreview: data.preview, lang }),
         openGraph: { title: seo.title, description: seo.description, type: "website", siteName: displayName(data.academy, locale), locale: locale === "ar" ? "ar_EG" : "en_US", images },
         twitter: { card: images.length ? "summary_large_image" : "summary", title: seo.title, description: seo.description, images: images.map(({ url }) => url) },
     };

@@ -89,3 +89,16 @@ export function faqJsonLd(items) {
             .map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
     };
 }
+
+/**
+ * Canonical + robots for the academy landing. Every variant of the page (a draft preview, or ?lang=… which only
+ * exists so Admin can preview a language) points at the base URL and is kept out of the index, so the only
+ * indexable page is the academy's own root in the visitor's language.
+ */
+export function landingIndexing({ isPreview, lang }) {
+    const isVariant = Boolean(isPreview) || lang !== undefined;
+    return {
+        alternates: { canonical: "/" },
+        ...(isVariant ? { robots: { index: false, follow: false } } : {}),
+    };
+}

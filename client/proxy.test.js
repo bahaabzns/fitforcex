@@ -52,6 +52,29 @@ describe('proxy — academy hosts', () => {
         expect(rewriteTarget(await proxy(requestTo('epf.lvh.me', '/plans')))).toContain('/academy/epf/plans');
     });
 
+    test('?lang=en|ar on an academy host sets only the request locale header, never a cookie', async () => {
+        vi.stubGlobal('fetch', mockAcademyLookup({ epf: 200 }));
+        const proxy = await loadProxy({ academiesEnabled: true });
+
+        for (const lang of ['en', 'ar']) {
+            const res = await proxy(requestTo('epf.lvh.me', `/?lang=${lang}`));
+            expect(res.headers.get('x-middleware-request-x-next-intl-locale')).toBe(lang);
+            expect(res.headers.get('set-cookie')).toBeNull();
+            expect(res.cookies.getAll()).toEqual([]);
+        }
+    });
+
+    test('an unsupported ?lang is ignored, and a visitor cannot forge the academy header', async () => {
+        vi.stubGlobal('fetch', mockAcademyLookup({ epf: 200 }));
+        const proxy = await loadProxy({ academiesEnabled: true });
+
+        const junk = await proxy(requestTo('epf.lvh.me', '/?lang=fr'));
+        expect(junk.headers.get('x-middleware-request-x-next-intl-locale')).toBeNull();
+
+        const forged = new NextRequest('http://epf.lvh.me:3000/', { headers: { host: 'epf.lvh.me:3000', 'x-academy-slug': 'someone-else' } });
+        expect((await proxy(forged)).headers.get('x-middleware-request-x-academy-slug')).toBe('epf');
+    });
+
     test('an academy host sends everything else (portal, dashboard, admin…) to the marketing site', async () => {
         vi.stubGlobal('fetch', mockAcademyLookup({ epf: 200 }));
         const proxy = await loadProxy({ academiesEnabled: true });

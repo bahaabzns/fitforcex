@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'vitest';
 import en from '../messages/en.json';
 import ar from '../messages/ar.json';
-import { accentTokens, faqJsonLd, landingSeo, landingThemeCss, mergeLandingMessages } from './academyLanding';
+import { accentTokens, faqJsonLd, landingIndexing, landingSeo, landingThemeCss, mergeLandingMessages } from './academyLanding';
 
 describe('theme css', () => {
     test('nothing customised means no css at all', () => {
@@ -63,5 +63,16 @@ describe('faqJsonLd', () => {
     test('skips placeholder answers', () => {
         const ld = faqJsonLd([{ q: 'a', a: 'real' }, { q: 'b', a: 'see [link]' }]);
         expect(ld.mainEntity).toHaveLength(1);
+    });
+});
+
+describe('landingIndexing', () => {
+    test('the plain page is indexable and canonical to itself', () => {
+        expect(landingIndexing({})).toEqual({ alternates: { canonical: '/' } });
+    });
+    test('?lang variants and previews point at the base URL and are not indexed', () => {
+        expect(landingIndexing({ lang: 'ar' })).toEqual({ alternates: { canonical: '/' }, robots: { index: false, follow: false } });
+        expect(landingIndexing({ lang: 'junk' }).robots).toEqual({ index: false, follow: false });
+        expect(landingIndexing({ isPreview: true }).robots).toEqual({ index: false, follow: false });
     });
 });
