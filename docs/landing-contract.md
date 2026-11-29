@@ -63,3 +63,30 @@ node scripts/landing-snapshot.mjs compare before after   # IDENTICAL for en and 
 ```
 
 For an intentional redesign the comparison will differ; for a refactor or a partner-page change it must not.
+
+## What happens to a partner's edits when you change the messages
+
+The Admin editor builds its fields from `messages/en.json` and `ar.json` (`lp.*`, in `lib/landingTexts.js`), and a
+partner's saved text is keyed by message path (`hero.title`, `day.steps.2.title`).
+
+- **New string**: appears in the editor automatically. Put it in an editable group (`nav`, `hero`, `problem`, `day`,
+  `bring`, `pricing`, `faq`, `cta`, `footer`, `bar`, `wa`); other groups (`coaches`, `demo`, `meta`, `phones`, `ui`) are
+  not partner-editable. The server accepts the same list (`EDITABLE_TEXT_GROUPS` in `server/src/lib/landingConfig.ts`;
+  `lib/landingTexts.test.js` fails if the two differ).
+- **Renaming or removing a key**: a partner's override for it silently stops applying. Prefer adding a key to renaming one.
+- **Arrays are overridden by index**: do not reorder items of an existing array (append instead), or a partner's text lands
+  on the wrong item. The FAQ (`faq.items`) and the quick questions (`wa.questions`) are the exceptions: partners replace
+  them as whole lists.
+- **Placeholders**: a partner's text must keep every `{placeholder}` of the default and add no other braces. After adding or
+  changing a placeholder run `node scripts/generate-landing-placeholders.mjs` (it writes
+  `server/src/lib/landingPlaceholders.json`; a test fails if it is stale). ICU plurals are not editable: lock the key in
+  `LOCKED_KEYS` (`lib/landingTexts.js`) and `LOCKED_TEXT_KEYS` (server).
+- **Contact buttons** must go through `useLandingContent().contact` and disappear when `contact.enabled` is false. A partner
+  page never shows FitForce's WhatsApp number.
+
+## Where the partner page lives
+
+`app/academy/[academySlug]/(landing)/page.js` fetches the academy's published config on the server
+(`lib/academyLandingServer.js`), merges it into the messages (`lib/academyLanding.js`) and renders `LandingPage` with the
+partner's content. The sign-up pages next to it are in `(shell)/`. Meta Pixel and Clarity do not load on academy hosts.
+Admin: Academies -> Landing (`app/(admin)/admin/academies/[id]/landing`), with a live preview of the saved draft.
