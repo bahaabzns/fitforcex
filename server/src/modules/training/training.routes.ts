@@ -6,6 +6,7 @@ import { trackDemoEdit } from '../demoClient/demoClient.tracking';
 import { uploadLimiter } from '../../middleware/rateLimit';
 import { upload, processExerciseMedia } from './training.service';
 import * as trainingController from './training.controller';
+import * as bulkController from './exerciseLibraryBulk.controller';
 
 const router = Router();
 
@@ -176,6 +177,33 @@ router.post('/exercise-library',
     processExerciseMedia,
     trainingController.createExercise
 );
+
+/**
+ * @openapi
+ * /training/exercise-library/bulk-update:
+ *   put:
+ *     summary: Set the muscle group, equipment, or tracking type and metrics on many exercises at once
+ *     tags: [Training]
+ *     security:
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: "{ updated }"
+ *
+ * /training/exercise-library/bulk-usage:
+ *   post:
+ *     summary: Count the plan entries that use these exercises (shown before deleting). Requires training.delete.
+ *     tags: [Training]
+ *     security:
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: "{ plan_entries, plans, alternatives }"
+ */
+// Bulk routes are declared before the /:id routes so '/:id' can't shadow them.
+router.put('/exercise-library/bulk-update',  bulkController.bulkUpdateExercises);
+router.post('/exercise-library/bulk-usage',  requirePermission('training', 'delete'), bulkController.getExercisesUsage);
+router.delete('/exercise-library',           bulkController.bulkDeleteExercises);
 router.put('/exercise-library/:id',
     uploadLimiter,
     upload.fields([{ name: 'video', maxCount: 1 }, { name: 'thumbnail', maxCount: 1 }]),

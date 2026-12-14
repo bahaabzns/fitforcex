@@ -13,23 +13,7 @@ import { ListBox } from "@heroui/react/list-box";
 import { Checkbox } from "@heroui/react/checkbox";
 import ProofDropZone from "@/app/components/ProofDropZone";
 import NewFeatureTooltip from "@/app/components/NewFeatureTooltip";
-import { EXERCISE_CATEGORIES, DEFAULT_CATEGORY, CATEGORY_CONFIG } from "@/utils/exerciseTrackingTypes";
-
-// i18n keys per category / per selectable metric — see exerciseTrackingTypes.js
-// for the shared category -> metric checklist config.
-const CATEGORY_LABEL_KEY = {
-    sets_reps: "categorySetsReps",
-    time_based: "categoryTimeBased",
-};
-const METRIC_LABEL_KEY = {
-    tempo: "metricTempo",
-    rir: "metricRir",
-    rpe: "metricRpe",
-    duration_seconds: "metricDuration",
-    distance_km: "metricDistance",
-    incline_percent: "metricIncline",
-    speed_kmh: "metricSpeed",
-};
+import { EXERCISE_CATEGORIES, DEFAULT_CATEGORY, CATEGORY_CONFIG, CATEGORY_LABEL_KEY, METRIC_LABEL_KEY } from "@/utils/exerciseTrackingTypes";
 
 const emptyForm = {
     name_en: "",

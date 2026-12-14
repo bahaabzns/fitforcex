@@ -26,6 +26,21 @@ export const EXERCISE_CATEGORIES = ["sets_reps", "time_based"];
 
 export const DEFAULT_CATEGORY = "sets_reps";
 
+// i18n keys (namespace "exercises") per category / per selectable metric.
+export const CATEGORY_LABEL_KEY = {
+    sets_reps: "categorySetsReps",
+    time_based: "categoryTimeBased",
+};
+export const METRIC_LABEL_KEY = {
+    tempo: "metricTempo",
+    rir: "metricRir",
+    rpe: "metricRpe",
+    duration_seconds: "metricDuration",
+    distance_km: "metricDistance",
+    incline_percent: "metricIncline",
+    speed_kmh: "metricSpeed",
+};
+
 export const CATEGORY_CONFIG = {
     sets_reps: {
         label: "Sets & Reps",
