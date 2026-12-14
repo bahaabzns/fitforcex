@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { createId } from '@paralleldrive/cuid2';
 import { PoolClient } from 'pg';
-import { deleteFile, toPublicUrl } from '../../lib/storage';
+import { toPublicUrl } from '../../lib/storage';
 import {
     toIsoDateOrNull,
     serializePlanRows,
@@ -15,7 +15,7 @@ import {
 } from '../../lib/planEngine';
 import pool from '../../db';
 import { prisma } from '../../lib/prisma';
-import { FileBag, fetchFullTrainingPlan } from './training.service';
+import { FileBag, fetchFullTrainingPlan, deleteUnreferencedMedia, parseTrackedMetrics } from './training.service';
 import { recordEvent } from '../../lib/events';
 import { sealVersionForAssignment } from '../forms/forms.service';
 import { normalizePostAction } from '../../utils/postAction';
@@ -31,18 +31,6 @@ function toNullableNumber(value: unknown): number | null {
     if (value === null || value === undefined || value === '') return null;
     const n = Number(value);
     return Number.isFinite(n) ? n : null;
-}
-
-// Sent as one or more repeated `tracked_metrics` multipart fields — multer
-// gives a single string when the client sent one value, an array when it
-// sent more than one, and undefined when it sent none. Validated against the
-// category's own checklist so a coach can never save a metric that doesn't
-// belong to their exercise's category (e.g. "incline" on a Sets & Reps lift).
-function parseTrackedMetrics(raw: unknown, category: ExerciseCategory): string[] | null {
-    const values = Array.isArray(raw) ? raw : raw !== undefined && raw !== null && raw !== '' ? [raw] : [];
-    const selectable = CATEGORY_CONFIG[category].selectableMetrics as string[];
-    if (!values.every((v) => typeof v === 'string' && selectable.includes(v))) return null;
-    return values as string[];
 }
 
 // ── Muscle Groups ─────────────────────────────────────────────────────────────
@@ -257,8 +245,10 @@ export async function updateExercise(req: Request, res: Response, next: NextFunc
             },
         });
 
-        if (newVideoFile && current.video_path)     deleteFile(current.video_path).catch(() => {});
-        if (newThumbFile && current.thumbnail_path) deleteFile(current.thumbnail_path).catch(() => {});
+        deleteUnreferencedMedia([
+            newVideoFile ? current.video_path : null,
+            newThumbFile ? current.thumbnail_path : null,
+        ]).catch((err) => console.error('Exercise media cleanup failed:', err));
 
         res.json(updated);
     } catch (err) { next(err); }
@@ -271,8 +261,8 @@ export async function deleteExercise(req: Request, res: Response, next: NextFunc
         });
         if (!toDelete) return res.status(404).json({ error: 'Exercise not found' });
         await prisma.exercise_library.delete({ where: { id: req.params.id as string } });
-        if (toDelete.video_path)     deleteFile(toDelete.video_path).catch(() => {});
-        if (toDelete.thumbnail_path) deleteFile(toDelete.thumbnail_path).catch(() => {});
+        deleteUnreferencedMedia([toDelete.video_path, toDelete.thumbnail_path])
+            .catch((err) => console.error('Exercise media cleanup failed:', err));
         res.json(toDelete);
     } catch (err) { next(err); }
 }

@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Pencil, Trash2, Apple, AlertTriangle, Tags, ListChecks, X } from "lucide-react";
 import api from "@/lib/axios";
@@ -49,10 +49,11 @@ export default function FoodItemsPage() {
     const [filteredItems, setFilteredItems] = useState([]);
     const [categoryModalOpen, setCategoryModalOpen] = useState(false);
     const [bulkCategory, setBulkCategory] = useState('');
-    const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+    const [deleteIds, setDeleteIds] = useState(null); // ids awaiting confirmation: one row or the selection
     const [usage, setUsage] = useState(null); // null = still checking, false = check failed
     const [bulkWorking, setBulkWorking] = useState(false);
     const [bulkError, setBulkError] = useState('');
+    const usageRequest = useRef(0);
 
     useEffect(() => {
         const fetchData = async () => {
@@ -98,15 +99,6 @@ export default function FoodItemsPage() {
         }
     };
 
-    const handleDelete = async (id) => {
-        try {
-            await api.delete(`/api/nutrition/food-items/${id}`);
-            setFoodItems(foodItems.filter(item => item.id !== id));
-        } catch (error) {
-            console.error('Error deleting food item:', error);
-        }
-    };
-
     const selectedList = [...selectedIds];
 
     // Server message when there is one; otherwise the generic text plus the technical reason
@@ -137,26 +129,28 @@ export default function FoodItemsPage() {
 
     // Deleting a food also removes it from every diet plan that uses it, so ask the server
     // how much that is before the coach confirms.
-    const openDeleteModal = async () => {
+    const openDeleteModal = async (ids) => {
+        const requestId = ++usageRequest.current;
         setBulkError('');
         setUsage(null);
-        setDeleteModalOpen(true);
+        setDeleteIds(ids);
         try {
-            const response = await api.post(`${FOOD_ITEMS_API}/bulk-usage`, { ids: selectedList });
-            setUsage(response.data);
+            const response = await api.post(`${FOOD_ITEMS_API}/bulk-usage`, { ids });
+            if (requestId === usageRequest.current) setUsage(response.data);
         } catch (error) {
-            setUsage(false);
+            if (requestId === usageRequest.current) setUsage(false);
         }
     };
 
-    const handleBulkDelete = async () => {
+    const handleConfirmDelete = async () => {
         setBulkWorking(true);
         setBulkError('');
+        const removed = new Set(deleteIds);
         try {
-            await api.delete(FOOD_ITEMS_API, { data: { ids: selectedList } });
-            setFoodItems(items => items.filter(item => !selectedIds.has(item.id)));
-            setSelectedIds(new Set());
-            setDeleteModalOpen(false);
+            await api.delete(FOOD_ITEMS_API, { data: { ids: deleteIds } });
+            setFoodItems(items => items.filter(item => !removed.has(item.id)));
+            setSelectedIds(prev => new Set([...prev].filter(id => !removed.has(id))));
+            setDeleteIds(null);
         } catch (error) {
             setBulkError(bulkErrorMessage(error));
         } finally {
@@ -174,6 +168,8 @@ export default function FoodItemsPage() {
     }
 
     const categoryOptions = categories.map(c => c.name_en);
+    const deleteCount = deleteIds?.length ?? 0;
+    const singleDeleteName = deleteCount === 1 ? foodItems.find(item => item.id === deleteIds[0])?.name_en : null;
     const foodItemColumns = [
         { key: "name_en", label: t("columnNameEn"), filterType: "text", sortable: true },
         { key: "name_ar", label: t("columnNameAr"), render: (row) => row.name_ar
@@ -203,7 +199,7 @@ export default function FoodItemsPage() {
                     <Tooltip.Content>{t("editButton")}</Tooltip.Content>
                 </Tooltip>
                 <Tooltip>
-                    <Button isIconOnly size="sm" variant="ghost" aria-label={t("deleteButton")} className="text-destructive hover:text-red-700" onClick={() => handleDelete(row.id)}>
+                    <Button isIconOnly size="sm" variant="ghost" aria-label={t("deleteButton")} className="text-destructive hover:text-red-700" onClick={() => openDeleteModal([row.id])}>
                         <Trash2 className="h-4 w-4" />
                     </Button>
                     <Tooltip.Content>{t("deleteButton")}</Tooltip.Content>
@@ -296,9 +292,13 @@ export default function FoodItemsPage() {
                 </div>
             </Modal>
 
-            <Modal open={deleteModalOpen} onClose={() => setDeleteModalOpen(false)} title={t("bulkDeleteTitle")}>
+            <Modal open={!!deleteIds} onClose={() => setDeleteIds(null)} title={t("bulkDeleteTitle", { count: deleteCount })}>
                 <div className="flex flex-col gap-4 px-1 py-1">
-                    <p className="text-sm">{t("bulkDeleteBody", { count: selectedIds.size })}</p>
+                    <p className="text-sm">
+                        {singleDeleteName
+                            ? t("bulkDeleteBodySingle", { name: singleDeleteName })
+                            : t("bulkDeleteBody", { count: deleteCount })}
+                    </p>
                     <p className="text-sm" aria-live="polite">
                         {usage === null && <span className="text-muted-foreground">{t("bulkDeleteChecking")}</span>}
                         {usage === false && <span className="text-amber-500">{t("bulkDeleteUsageUnknown")}</span>}
@@ -308,9 +308,9 @@ export default function FoodItemsPage() {
                     </p>
                     {bulkError && <p role="alert" className="text-sm text-destructive">{bulkError}</p>}
                     <ModalFooter>
-                        <Button type="button" variant="ghost" onClick={() => setDeleteModalOpen(false)}>{tCommon("cancel")}</Button>
-                        <Button type="button" variant="danger" onClick={handleBulkDelete} isDisabled={bulkWorking || usage === null}>
-                            {bulkWorking ? t("bulkWorking") : t("bulkDeleteConfirm", { count: selectedIds.size })}
+                        <Button type="button" variant="ghost" onClick={() => setDeleteIds(null)}>{tCommon("cancel")}</Button>
+                        <Button type="button" variant="danger" onClick={handleConfirmDelete} isDisabled={bulkWorking || usage === null}>
+                            {bulkWorking ? t("bulkWorking") : t("bulkDeleteConfirm", { count: deleteCount })}
                         </Button>
                     </ModalFooter>
                 </div>
@@ -335,7 +335,7 @@ export default function FoodItemsPage() {
                         <Tags className="w-4 h-4" />
                         <span className="action-bar__label">{t("bulkChangeCategory")}</span>
                     </Button>
-                    <Button variant="ghost" size="sm" className="text-destructive" onClick={openDeleteModal}>
+                    <Button variant="ghost" size="sm" className="text-destructive" onClick={() => openDeleteModal([...selectedIds])}>
                         <Trash2 className="w-4 h-4" />
                         <span className="action-bar__label">{t("bulkDelete")}</span>
                     </Button>

@@ -1,13 +1,50 @@
 import path from 'path';
 import { Request, Response, NextFunction } from 'express';
-import { makeMemoryUploader, putBuffer, toPublicUrl } from '../../lib/storage';
+import { makeMemoryUploader, putBuffer, toPublicUrl, deleteFile } from '../../lib/storage';
+import { prisma } from '../../lib/prisma';
 import { compressImage, compressVideo, MEDIA_TARGET_BYTES } from '../../lib/mediaCompression';
 import { serializePlanRow } from '../../lib/planEngine';
 import pool from '../../db';
+import { CATEGORY_CONFIG, ExerciseCategory } from '../../config/exerciseTrackingTypes';
 
 export type FileBag = { [fieldname: string]: Express.MulterS3.File[] };
 
 type Row = Record<string, unknown>;
+
+// Sent as one or more repeated `tracked_metrics` multipart fields — multer
+// gives a single string when the client sent one value, an array when it
+// sent more than one, and undefined when it sent none. Validated against the
+// category's own checklist so a coach can never save a metric that doesn't
+// belong to their exercise's category (e.g. "incline" on a Sets & Reps lift).
+export function parseTrackedMetrics(raw: unknown, category: ExerciseCategory): string[] | null {
+    const values = Array.isArray(raw) ? raw : raw !== undefined && raw !== null && raw !== '' ? [raw] : [];
+    const selectable = CATEGORY_CONFIG[category].selectableMetrics as string[];
+    if (!values.every((v) => typeof v === 'string' && selectable.includes(v))) return null;
+    return values as string[];
+}
+
+/**
+ * Deletes exercise media from storage, but only files no exercise row still points at.
+ * Default libraries are cloned into each workspace with the SAME storage keys, so
+ * removing one coach's copy must not remove the file everyone else is showing.
+ */
+export async function deleteUnreferencedMedia(keys: Array<string | null | undefined>): Promise<void> {
+    // Absolute URLs are external/seeded media, not files we own.
+    const candidates = [...new Set(keys.filter((key): key is string => !!key && !/^https?:\/\//.test(key)))];
+    if (!candidates.length) return;
+
+    const query = {
+        where: { OR: [{ video_path: { in: candidates } }, { thumbnail_path: { in: candidates } }] },
+        select: { video_path: true, thumbnail_path: true },
+    };
+    const [coachRows, masterRows] = await Promise.all([
+        prisma.exercise_library.findMany(query),
+        prisma.master_exercise_library.findMany(query),
+    ]);
+    const referenced = new Set([...coachRows, ...masterRows].flatMap((row) => [row.video_path, row.thumbnail_path]));
+
+    await Promise.allSettled(candidates.filter((key) => !referenced.has(key)).map((key) => deleteFile(key)));
+}
 
 /**
  * Fetches a training plan with its full days -> exercises -> sets(+alternatives)
