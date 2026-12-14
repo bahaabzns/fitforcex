@@ -170,7 +170,7 @@ router.delete('/:id', clientsController.archiveClient);
  *
  * /clients/{id}/permanent:
  *   delete:
- *     summary: Permanently delete an archived client (owner only, name confirmation)
+ *     summary: Permanently delete an active or archived client (owner only, name confirmation)
  *     tags: [Clients]
  *     security:
  *       - cookieAuth: []
@@ -192,8 +192,6 @@ router.delete('/:id', clientsController.archiveClient);
  *         description: Name confirmation did not match
  *       403:
  *         description: Owner permission required
- *       409:
- *         description: Only archived clients can be permanently deleted
  */
 router.post('/:id/restore', clientsController.restoreClient);
 router.get('/:id/audit', clientsController.getClientAudit);

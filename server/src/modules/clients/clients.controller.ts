@@ -371,10 +371,10 @@ async function hardDeleteClient(clientId: string, wsId: string): Promise<void> {
 }
 
 /**
- * Danger zone (owner-only, archived clients only). Honours the workspace
- * client_deletion_strategy: 'anonymize' (default) scrubs PII while keeping
- * analytics; 'hard' destroys the client and its personal data. The caller must
- * echo the client's exact name in `confirmName`.
+ * Danger zone (owner-only, active or archived clients). The caller picks the
+ * strategy: 'anonymize' (default) scrubs PII while keeping analytics; 'hard'
+ * destroys the client and its personal data. The caller must echo the client's
+ * exact name in `confirmName`.
  */
 export async function permanentDeleteClient(req: Request, res: Response, next: NextFunction) {
     const clientId    = req.params.id as string;
@@ -391,9 +391,6 @@ export async function permanentDeleteClient(req: Request, res: Response, next: N
             select: { id: true, fname: true, lname: true, archived_at: true },
         });
         if (!client) return res.status(404).json({ error: 'Client not found' });
-        if (!client.archived_at) {
-            return res.status(409).json({ error: 'Only archived clients can be permanently deleted' });
-        }
 
         const expectedName = `${client.fname} ${client.lname}`.trim();
         if (!confirmName || confirmName !== expectedName) {
@@ -404,11 +401,19 @@ export async function permanentDeleteClient(req: Request, res: Response, next: N
             await hardDeleteClient(clientId, wsId);
         } else {
             await anonymizeClient(clientId);
+            const now = new Date();
             await prisma.clients.update({
                 where: { id: clientId },
-                data:  { deleted_at: new Date(), deleted_by: req.user!.userId },
+                data: {
+                    deleted_at: now,
+                    deleted_by: req.user!.userId,
+                    // Active lists and portal access key off archived_at, so a
+                    // client deleted while still active must be archived too.
+                    ...(client.archived_at ? {} : { archived_at: now, archived_by: req.user!.userId }),
+                },
             });
         }
+        invalidateClientAccess(wsId, clientId);
 
         await logSubscriptionAudit({
             workspaceId: wsId,
@@ -417,7 +422,7 @@ export async function permanentDeleteClient(req: Request, res: Response, next: N
             actorType:   'coach',
             actorUserId: req.user!.userId,
             eventType:   'client.delete',
-            fromStatus:  'Archived',
+            fromStatus:  client.archived_at ? 'Archived' : 'Active',
             metadata:    { strategy, clientId, clientName: expectedName },
         });
 

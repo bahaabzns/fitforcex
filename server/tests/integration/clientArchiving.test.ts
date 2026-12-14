@@ -146,10 +146,14 @@ describe('Client permanent delete — danger zone', () => {
         expect(res.status).toBe(403);
     });
 
-    test('cannot permanently delete a non-archived client (409)', async () => {
+    test('deletes a non-archived client and archives it so it leaves active lists', async () => {
         const client = await createClient(workspaceId);
         const res = await request.delete(`/api/clients/${client.id}/permanent`).set('Cookie', ownerCookie).send({ confirmName: 'Ahmed Ali' });
-        expect(res.status).toBe(409);
+        expect(res.status).toBe(200);
+
+        const row = await testPrisma.clients.findUnique({ where: { id: client.id } });
+        expect(row!.deleted_at).not.toBeNull();
+        expect(row!.archived_at).not.toBeNull();
     });
 
     test('name mismatch is rejected with 400', async () => {

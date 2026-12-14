@@ -774,7 +774,7 @@ export default function ClientOverviewPage({ clientId, readOnly = false }) {
           </section>
 
           {/* Danger zone */}
-          {client.is_archived && isOwner && (
+          {isOwner && (
             <Card className="border-destructive/30">
               <Card.Content className="p-6">
                 <h2 className="text-sm font-semibold text-destructive flex items-center gap-2 mb-2">
